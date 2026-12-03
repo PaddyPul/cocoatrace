@@ -1,0 +1,265 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../api/http';
+
+type Revision = {
+  revision: number;
+  decision: 'accepted' | 'changes_requested' | null;
+  review_note: string | null;
+  submitted_at: string;
+};
+
+type Workspace = {
+  shipmentId: string;
+  canSubmit: boolean;
+  canReview: boolean;
+  history: Revision[];
+  current:
+    | (Revision & {
+        evidence: unknown;
+        evidenceSha256: string;
+        geolocation: unknown;
+        assessment: { shipmentGrams: number; plotIds: string[]; blockers: string[] };
+      })
+    | null;
+};
+
+function saveJson(filename: string, data: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: string }) {
+  const path = `/shipments/${shipmentId}/origin-evidence`;
+  const [data, setData] = useState<Workspace>();
+  const [draft, setDraft] = useState('');
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const workspace = await api<Workspace>('GET', path);
+    setData(workspace);
+  }, [path]);
+
+  useEffect(() => {
+    let active = true;
+    api<Workspace>('GET', path).then(
+      (workspace) => {
+        if (active) setData(workspace);
+      },
+      (reason: Error) => {
+        if (active) setError(reason.message);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [path]);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to update shipment evidence.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const current = data?.current;
+
+  function review(decision: 'accepted' | 'changes_requested') {
+    if (!current) return;
+    void run(async () => {
+      await api('POST', `${path}/review`, { revision: current.revision, decision, note });
+      setNote('');
+    });
+  }
+
+  return (
+    <section
+      className="rounded-2xl border border-white/10 p-4 space-y-3"
+      aria-label="Shipment origin evidence"
+    >
+      <h2 className="text-base font-semibold">Shipment origin evidence</h2>
+      {error && <p role="alert">{error}</p>}
+      {!data && (
+        <button className="btn" disabled={busy} onClick={() => void run(load)}>
+          Load evidence
+        </button>
+      )}
+      {data && !current && <p>No origin evidence has been submitted for this shipment.</p>}
+      {current && (
+        <>
+          <p>
+            Revision {current.revision} ·{' '}
+            {current.decision === 'accepted'
+              ? 'Buyer accepted'
+              : current.decision === 'changes_requested'
+                ? 'Changes requested'
+                : 'Awaiting review'}
+          </p>
+          <p>
+            {current.assessment.shipmentGrams / 1000} kg allocated ·{' '}
+            {current.assessment.plotIds.length} identified plots
+          </p>
+          {current.assessment.blockers.length > 0 && (
+            <ul className="list-disc pl-5">
+              {current.assessment.blockers.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
+          {current.review_note && <p>Buyer review note · {current.review_note}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="btn"
+              onClick={() =>
+                saveJson(`origin-evidence-${shipmentId}-r${current.revision}.json`, {
+                  shipmentId,
+                  ...current,
+                })
+              }
+            >
+              Download evidence pack
+            </button>
+            <button
+              className="btn"
+              onClick={() =>
+                saveJson(
+                  `origin-plots-${shipmentId}-r${current.revision}.geojson`,
+                  current.geolocation,
+                )
+              }
+            >
+              Download plot GeoJSON
+            </button>
+          </div>
+          {data.canReview && !current.decision && (
+            <div className="space-y-2">
+              <label className="block">
+                Review note
+                <textarea
+                  className="input block w-full"
+                  value={note}
+                  maxLength={2000}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="btn"
+                  disabled={busy || !note.trim() || !!current.assessment.blockers.length}
+                  onClick={() => review('accepted')}
+                >
+                  Accept evidence
+                </button>
+                <button
+                  className="btn"
+                  disabled={busy || !note.trim()}
+                  onClick={() => review('changes_requested')}
+                >
+                  Request changes
+                </button>
+              </div>
+            </div>
+          )}
+          {data.history.length > 1 && (
+            <details>
+              <summary>Recent revision history</summary>
+              <ol className="list-decimal pl-5">
+                {data.history.map((entry) => (
+                  <li key={entry.revision}>
+                    Revision {entry.revision} · {new Date(entry.submitted_at).toLocaleString()} ·{' '}
+                    {entry.decision?.replace('_', ' ') || 'unreviewed'}
+                    {entry.review_note ? ` · ${entry.review_note}` : ''}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </>
+      )}
+      {data?.canSubmit && (
+        <details>
+          <summary>Submit origin evidence</summary>
+          <p>Submitting evidence requires buyer acceptance before the shipment can dispatch.</p>
+          {current && (
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setDraft(JSON.stringify(current.evidence, null, 2));
+                setDraftRevision(current.revision);
+              }}
+            >
+              Copy current revision into draft
+            </button>
+          )}
+          <label className="block">
+            Import evidence JSON
+            <input
+              className="block"
+              type="file"
+              accept=".json,application/json"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const base = current?.revision ?? 0;
+                event.target.value = '';
+                if (!file) return;
+                void run(async () => {
+                  if (file.size > 100 * 1024)
+                    throw new Error('Select an evidence file smaller than 100 KB.');
+                  setDraft(await file.text());
+                  setDraftRevision(base);
+                });
+              }}
+            />
+          </label>
+          <label className="block">
+            Evidence JSON
+            <textarea
+              className="input block w-full font-mono"
+              rows={8}
+              value={draft}
+              disabled={busy}
+              onChange={(event) => {
+                if (!draft) setDraftRevision(current?.revision ?? 0);
+                setDraft(event.target.value);
+              }}
+            />
+          </label>
+          <button
+            className="btn"
+            disabled={busy || !draft.trim()}
+            onClick={() =>
+              void run(async () => {
+                let parsed: unknown;
+                try {
+                  parsed = JSON.parse(draft);
+                } catch {
+                  throw new Error('The evidence must be valid JSON.');
+                }
+                await api('POST', path, { baseRevision: draftRevision, evidence: parsed });
+                setDraft('');
+              })
+            }
+          >
+            Submit revision
+          </button>
+        </details>
+      )}
+    </section>
+  );
+}

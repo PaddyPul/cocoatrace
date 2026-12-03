@@ -2371,6 +2371,25 @@
     },
     {
       "method": "GET",
+      "path": "/shipments/:id/origin-evidence",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.read"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.getOriginEvidence",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
       "path": "/shipments/:id/timing",
       "source": "api/src/modules/transportTiming/routes.ts",
       "guards": [
@@ -4444,6 +4463,44 @@
       ],
       "entryControls": [],
       "handler": "shipmentController.recordMilestone",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/origin-evidence",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.update"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.submitOriginEvidence",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/origin-evidence/review",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.update"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.reviewOriginEvidence",
       "authentication": "session"
     },
     {

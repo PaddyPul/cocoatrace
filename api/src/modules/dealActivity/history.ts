@@ -13,6 +13,8 @@ export const activityLabels: Record<string, string> = {
   'payment.documents.present': 'Payment documents presented',
   'payment.security.submit': 'Payment security submitted',
   'payment.security.verify': 'Payment security verified',
+  'shipment.origin_evidence.submit': 'Shipment origin evidence submitted',
+  'shipment.origin_evidence.review': 'Shipment origin evidence reviewed',
   'transport.arrangement.update': 'Transport arrangement updated',
   'transport.milestone.booked': 'Transport booked',
   'transport.milestone.cargo_ready': 'Cargo ready',

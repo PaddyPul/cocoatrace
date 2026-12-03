@@ -1,0 +1,103 @@
+{
+  "productCode": "090111",
+  "productionPeriod": "Synthetic 2026 harvest",
+  "plots": [
+    {
+      "id": "A",
+      "producer": "Synthetic producer A",
+      "country": "KE",
+      "hectares": 2.4,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [37.1293, -0.4881]
+      },
+      "locationEvidence": "DEMO-PLOT-A",
+      "landUseEvidence": "DEMO-LAND-A",
+      "legalityEvidence": "DEMO-LEGAL-A"
+    },
+    {
+      "id": "B",
+      "producer": "Synthetic producer B",
+      "country": "KE",
+      "hectares": 3.1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [37.1321, -0.4892]
+      },
+      "locationEvidence": "DEMO-PLOT-B",
+      "landUseEvidence": "DEMO-LAND-B",
+      "legalityEvidence": "DEMO-LEGAL-B"
+    },
+    {
+      "id": "C",
+      "producer": "Synthetic producer C",
+      "country": "KE",
+      "hectares": 6.2,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [37.1381, -0.4881],
+            [37.1404, -0.4881],
+            [37.1404, -0.4857],
+            [37.1381, -0.4857],
+            [37.1381, -0.4881]
+          ]
+        ]
+      },
+      "locationEvidence": "DEMO-PLOT-C",
+      "landUseEvidence": "DEMO-LAND-C",
+      "legalityEvidence": "DEMO-LEGAL-C"
+    }
+  ],
+  "activities": [
+    {
+      "kind": "receipt",
+      "lotId": "intake-A",
+      "reference": "DEMO-RECEIPT-A",
+      "plotId": "A",
+      "grams": 80000
+    },
+    {
+      "kind": "receipt",
+      "lotId": "intake-B",
+      "reference": "DEMO-RECEIPT-B",
+      "plotId": "B",
+      "grams": 100000
+    },
+    {
+      "kind": "receipt",
+      "lotId": "intake-C",
+      "reference": "DEMO-RECEIPT-C",
+      "plotId": "C",
+      "grams": 120000
+    },
+    {
+      "kind": "process",
+      "lotId": "green-coffee",
+      "reference": "DEMO-PROCESS-01",
+      "inputs": [
+        {
+          "lotId": "intake-A",
+          "grams": 80000
+        },
+        {
+          "lotId": "intake-B",
+          "grams": 100000
+        },
+        {
+          "lotId": "intake-C",
+          "grams": 120000
+        }
+      ],
+      "grams": 270000,
+      "lossGrams": 30000
+    }
+  ],
+  "allocations": [
+    {
+      "lotId": "green-coffee",
+      "grams": 240000
+    }
+  ]
+}

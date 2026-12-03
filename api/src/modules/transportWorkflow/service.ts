@@ -1,3 +1,4 @@
+import { originEvidenceAllowsDispatch } from '../originEvidence/workflow';
 import { assertFeeDispatch } from '../feeEnforcement/service';
 import { privateShipmentDetail } from '../transport/privateShipmentDetail';
 import { legacyShipments } from '../catalog/shipments';
@@ -124,6 +125,16 @@ export async function recordMilestone(
     // Arrival, customs and receipt records stay available for containment and recovery.
     const crosses = crossesDispatchBoundary(s.current_milestone, milestone);
     if (crosses) {
+      if (!(await originEvidenceAllowsDispatch(client, id))) {
+        await client.query('ROLLBACK');
+        return {
+          status: 409,
+          body: {
+            error: 'The buyer must accept the current shipment origin evidence before dispatch.',
+            code: 'ORIGIN_EVIDENCE_HOLD',
+          },
+        };
+      }
       const holding = await repository.findHolding(client, [s.holding_id]);
       if (holding.rows[0]) await assertBatchNotRecalled(client, holding.rows[0].batch_id);
     }
