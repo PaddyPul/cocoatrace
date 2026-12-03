@@ -1,3 +1,4 @@
+import { incoterms } from '../domains/marketplace/incoterms';
 import { useUnsavedChanges } from '../components/shared/UnsavedChanges';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -187,7 +188,11 @@ export default function SourcingBriefPage() {
           .split(',')
           .map((value) => value.trim().toUpperCase())
           .filter(Boolean),
-        qualityRequirements: { ...savedRequest?.quality_requirements, notes: qualityNotes },
+        qualityRequirements: {
+          ...savedRequest?.quality_requirements,
+          ...structured?.qualityRequirements,
+          notes: qualityNotes,
+        },
         assuranceRequirements: {
           ...savedRequest?.assurance_requirements,
           organic,
@@ -410,11 +415,9 @@ export default function SourcingBriefPage() {
                   value={incoterm}
                   onChange={(e) => setIncoterm(e.target.value)}
                 >
-                  {['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'].map(
-                    (term) => (
-                      <option key={term}>{term}</option>
-                    ),
-                  )}
+                  {incoterms.map((term) => (
+                    <option key={term}>{term}</option>
+                  ))}
                 </select>
               </Field>
               <Field label="Delivery location">

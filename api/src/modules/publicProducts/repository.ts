@@ -71,10 +71,12 @@ export function readProductPlotSummary(values: [batchId: string]) {
   return query<PlotSummaryRow>(
     `SELECT COUNT(*)::int AS plot_count,
               COALESCE(SUM(area_hectares), 0)::float AS total_area_hectares,
-              BOOL_AND(gps_lat IS NOT NULL AND gps_lng IS NOT NULL) AS geolocation_complete,
-              BOOL_AND(eudr_cutoff_checked) AS eudr_cutoff_checked,
-              BOOL_AND(deforestation_risk_status = 'clear') AS deforestation_risk_clear
-       FROM farm_plots p JOIN harvest_batches b ON b.farm_id=p.farm_id WHERE b.id=$1 AND p.id=ANY(b.plot_ids)`,
+              COUNT(*) FILTER (WHERE p.id=ANY(b.plot_ids))::int AS linked_plot_count,
+              BOOL_AND(gps_lat IS NOT NULL AND gps_lng IS NOT NULL)
+                FILTER (WHERE p.id=ANY(b.plot_ids)) AS geolocation_complete,
+              BOOL_AND(eudr_cutoff_checked) FILTER (WHERE p.id=ANY(b.plot_ids)) AS eudr_cutoff_checked,
+              BOOL_AND(deforestation_risk_status = 'clear') FILTER (WHERE p.id=ANY(b.plot_ids)) AS deforestation_risk_clear
+       FROM farm_plots p JOIN harvest_batches b ON b.farm_id=p.farm_id WHERE b.id=$1`,
     values,
   );
 }

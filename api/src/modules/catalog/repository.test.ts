@@ -78,6 +78,55 @@ describe('catalog SQL boundaries', () => {
       expect(sql).toMatch(new RegExp('\\$' + index + '(?![0-9])'));
     }
   });
+  it('scopes the brief to its buyer and orders matches before the cursor limit', async () => {
+    const filters = {
+      mine: false,
+      commodity: '',
+      origin: '',
+      minimum: '0',
+      organic: false,
+      id: '',
+      currency: '',
+    };
+    const input = parsePage({ sort: 'match', limit: '1' }, ['tenant', 'brief'], [], ['match']);
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            commodity: 'coffee',
+            quantity_kg: '240',
+            origin_countries: ['KE'],
+            assurance_requirements: { euOrganic: true },
+            quality_requirements: { grade: 'AA', moistureMax: 12 },
+            incoterm: 'DAP',
+            delivery_location: 'Karatina',
+          },
+        ],
+      })
+      .mockResolvedValue({ rows: [] });
+    await listingPage(execute, 'tenant', input, filters, 'brief');
+    expect(execute.mock.calls[0][0]).toContain('buyer_organization_id=$2');
+    expect(execute.mock.calls[0][1]).toEqual(['brief', 'tenant']);
+    expect(execute.mock.calls[1][0]).toContain("c.standard='EU_ORGANIC'");
+    expect(execute.mock.calls[1][0]).toContain('ORDER BY match_score DESC,id DESC LIMIT');
+    expect(execute.mock.calls[1][0]).toContain('FROM recall_notices');
+    expect(execute.mock.calls[1][1].slice(0, 8)).toEqual([
+      '240',
+      true,
+      ['KE'],
+      'DAP',
+      'Karatina',
+      'AA',
+      12,
+      'coffee',
+    ]);
+    const missing = vi.fn().mockResolvedValue({ rows: [] });
+    await expect(listingPage(missing, 'other', input, filters, 'brief')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(missing).toHaveBeenCalledTimes(1);
+  });
   it('assesses recall once per tenant batch before aggregating totals', async () => {
     const execute = vi
       .fn()

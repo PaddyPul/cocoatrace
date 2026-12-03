@@ -1,6 +1,7 @@
 import type { TrustSummary } from '../trust/types';
 
 export interface Listing {
+  match_score?: number;
   expires_at?: string | null;
   renewed_at?: string | null;
   active?: boolean;
@@ -21,6 +22,7 @@ export interface Listing {
   crop?: string;
   harvest_date?: string;
   grade?: string;
+  moisture_percent?: string | number | null;
   organic_claim_status: string;
   source_mode?: 'farm_traceable' | 'direct_inventory';
   source_name?: string;

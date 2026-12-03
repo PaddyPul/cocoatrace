@@ -79,7 +79,7 @@ export default function PublicProductPage() {
             <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
               <div className="h-24 bg-gradient-to-br from-emerald-900 via-emerald-800 to-lime-700" />
               <div className="px-5 pb-5">
-                <div className="-mt-10 grid h-20 w-20 place-items-center rounded-2xl border-4 border-white bg-amber-100 text-4xl shadow-sm">🍫</div>
+                <div className="-mt-10 grid h-20 w-20 place-items-center rounded-2xl border-4 border-white bg-amber-100 text-4xl shadow-sm"><Sprout aria-hidden="true" /></div>
                 <div className="mt-3 flex items-start justify-between gap-3"><div><h1 className="text-xl font-bold leading-tight">{data.profile.displayName}</h1><p className="mt-1 text-sm text-stone-400">@{data.profile.slug}</p></div><PackageCheck className="shrink-0 text-stone-500" size={22} /></div>
                 {data.profile.brandName && <p className="mt-3 text-sm font-semibold text-stone-700">{data.profile.brandName}</p>}
                 <p className="mt-2 text-sm leading-relaxed text-stone-600">{data.profile.description}</p>
@@ -91,8 +91,8 @@ export default function PublicProductPage() {
 
           <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <div className="grid grid-cols-3 border-b border-stone-100">
-              <div className="p-4 text-center"><div className="text-lg font-bold">{data.origin.plot_count}</div><div className="text-[10px] uppercase tracking-wider text-stone-400">Farm plots</div></div>
-              <div className="border-x border-stone-100 p-4 text-center"><div className="text-lg font-bold">{Number(data.origin.total_area_hectares).toFixed(1)}</div><div className="text-[10px] uppercase tracking-wider text-stone-400">Hectares</div></div>
+              <div className="p-4 text-center"><div className="text-lg font-bold">{data.origin.plot_count}</div><div className="text-[10px] uppercase tracking-wider text-stone-400">Registered farm plots</div></div>
+              <div className="border-x border-stone-100 p-4 text-center"><div className="text-lg font-bold">{Number(data.origin.total_area_hectares).toFixed(1)}</div><div className="text-[10px] uppercase tracking-wider text-stone-400">Registered farm area (ha)</div></div>
               <div className="p-4 text-center"><div className="text-lg font-bold">{data.journeyPaging?.count ?? data.journey.length}</div><div className="text-[10px] uppercase tracking-wider text-stone-400">Trace events</div></div>
             </div>
             <nav className="flex border-b border-stone-100 px-5">
@@ -101,12 +101,12 @@ export default function PublicProductPage() {
 
             <div className="p-5 sm:p-7">
               {tab === 'journey' ? <>
-                <div className="mb-6"><div className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Farm to fork</div><h2 className="mt-1 text-2xl font-bold">This product's journey</h2><p className="mt-2 text-sm text-stone-500">Events are shown in time order. Entries describe recorded supply-chain activity. Authentication of a record does not independently verify a product claim.</p></div>
+                <div className="mb-6"><div className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Lot journey</div><h2 className="mt-1 text-2xl font-bold">This product's journey</h2><p className="mt-2 text-sm text-stone-500">Events are shown in time order. Entries describe recorded supply-chain activity. Authentication of a record does not independently verify a product claim.</p></div>
                 <PublicJourneyPanel key={slug} slug={slug} />
               </> : <>
                 <div className="mb-6"><div className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Evidence</div><h2 className="mt-1 text-2xl font-bold">Claims with receipts</h2></div>
                 <TrustClaims trust={data.trust} light /><div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-stone-200 p-4"><ShieldCheck className="text-emerald-700" /><h3 className="mt-3 font-bold">Origin: {trustLabel(data.trust?.origin)}</h3><p className="mt-1 text-sm text-stone-500">{data.origin.farmName} · {data.origin.officialTraceabilityId || 'Platform identity'}</p><p className="mt-3 text-xs text-stone-400">Geolocation {data.origin.geolocation_complete ? 'complete' : 'requires review'} · EUDR cutoff {data.origin.eudr_cutoff_checked ? 'checked' : 'not complete'}</p></div>
+                  <div className="rounded-xl border border-stone-200 p-4"><ShieldCheck className="text-emerald-700" /><h3 className="mt-3 font-bold">Origin: {trustLabel(data.trust?.origin)}</h3><p className="mt-1 text-sm text-stone-500">{data.origin.farmName} · {data.origin.officialTraceabilityId || 'Platform identity'}</p><p className="mt-3 text-xs text-stone-400">Batch-linked plots: {data.origin.linked_plot_count ?? 'unavailable'} · Geolocation {data.origin.geolocation_complete ? 'complete' : 'requires review'} · EUDR cutoff {data.origin.eudr_cutoff_checked ? 'checked' : 'not complete'}</p></div>
                   {data.certificate && <div className="rounded-xl border border-stone-200 p-4"><FileCheck2 className="text-emerald-700" /><h3 className="mt-3 font-bold">{data.certificate.standard.replace(/_/g, ' ')}</h3><p className="mt-1 text-sm text-stone-500">{data.certificate.certifier_name}</p><p className="mt-3 text-xs text-stone-400">Reference {data.certificate.accreditation_reference}</p></div>}
                 </div>
                 <PublicEvidencePanel key={slug} slug={slug} />

@@ -18,7 +18,7 @@ export const holdingPageSqlTag = '/* catalog:holdings-page */';
 export const listingFrom = `FROM listings l JOIN organizations o ON o.id=l.seller_organization_id JOIN batch_holdings h ON h.id=l.holding_id JOIN harvest_batches b ON b.id=h.batch_id LEFT JOIN farms f ON f.id=b.farm_id`;
 export const listingVisible = `l.active=TRUE AND (l.expires_at IS NULL OR l.expires_at>clock_timestamp()) AND l.available_quantity_kg>0 AND NOT ${activeBatchRecallSql('b.id')} AND h.status='available' AND h.holder_organization_id=l.seller_organization_id`;
 const listingProjection = (held: string) =>
-  `SELECT l.*,o.name AS seller_name,h.batch_id,b.crop,b.organic_claim_status,b.grade,b.harvest_date,b.source_mode,b.source_name,b.source_country,b.source_region,${held} AS "activeRecall",f.name AS farm_name,f.region AS farm_region,f.country AS farm_country`;
+  `SELECT l.*,o.name AS seller_name,h.batch_id,b.crop,b.organic_claim_status,b.grade,b.harvest_date,b.moisture_percent,b.source_mode,b.source_name,b.source_country,b.source_region,${held} AS "activeRecall",f.name AS farm_name,f.region AS farm_region,f.country AS farm_country`;
 export const listingSelect = listingProjection(activeBatchRecallSql('b.id'));
 
 // This predicate mirrors assessBatchTrust's certificate branch, never legacy attested flags.
@@ -91,7 +91,20 @@ export async function listingPage(
   organizationId: string,
   input: PageInput,
   filters: ListingFilters,
+  requestId = '',
 ) {
+  const request = requestId
+    ? (
+        await execute(
+          `SELECT commodity, quantity_kg, origin_countries, quality_requirements,
+                assurance_requirements, delivery_location, incoterm
+           FROM sourcing_requests WHERE id=$1 AND buyer_organization_id=$2`,
+          [requestId, organizationId],
+        )
+      ).rows[0]
+    : undefined;
+  if (requestId && !request) throw new AppError('Sourcing request not found', 404, 'NOT_FOUND');
+  if (request) return matchListingPage(execute, input, filters, request);
   const key =
     input.sort === 'price'
       ? 'price_per_kg'
@@ -140,6 +153,71 @@ export async function listingPage(
     ],
   );
   const page = pageResult(result.rows, input, key);
+  return { ...page, items: await decorate(execute, page.items) };
+}
+async function matchListingPage(
+  execute: Execute,
+  input: PageInput,
+  filters: ListingFilters,
+  request: Record<string, unknown>,
+) {
+  const quality = request.quality_requirements as Record<string, unknown> | null;
+  const assurance = request.assurance_requirements as Record<string, unknown> | null;
+  const wantsOrganic = assurance?.organic === true;
+  const wantsEuOrganic = assurance?.euOrganic === true;
+  const hasOrganic = wantsEuOrganic
+    ? reviewedOrganicSql.replace(
+        "AND c.status='active'",
+        "AND c.status='active' AND c.standard='EU_ORGANIC'",
+      )
+    : reviewedOrganicSql;
+  const result = await execute(
+    `WITH ranked AS (
+       SELECT l.id,
+         (40 + round(20 * LEAST(1, l.available_quantity_kg / NULLIF($1::numeric, 0)))
+          + CASE WHEN NOT $2::boolean OR ${hasOrganic} THEN 10 ELSE 0 END
+          + CASE WHEN cardinality($3::text[])=0 OR COALESCE(f.country,b.source_country)=ANY($3::text[]) THEN 10 ELSE 0 END
+          + CASE WHEN l.incoterm=$4 THEN 5 ELSE 0 END
+          + CASE WHEN lower(trim(l.destination_location))=lower(trim($5::text)) THEN 5 ELSE 0 END
+          + CASE WHEN $6::text='' OR lower(trim(b.grade))=lower(trim($6)) THEN 5 ELSE 0 END
+          + CASE WHEN $7::numeric IS NULL OR b.moisture_percent <= $7 THEN 5 ELSE 0 END)::int AS match_score
+       ${listingFrom}
+       WHERE ${listingVisible}
+         AND ${normalizedCommoditySql('b.crop')}=$8::text
+         AND ($9::text='' OR concat_ws(' ',l.id,o.name,f.name,b.source_name,f.region,b.source_region,b.crop,b.grade) ILIKE $10 ESCAPE '\\')
+         AND ($11::text='' OR concat_ws(' ',f.region,b.source_region,l.origin_location) ILIKE $12 ESCAPE '\\')
+         AND l.available_quantity_kg >= $13::numeric
+         AND ($14::text='' OR l.currency=$14)
+         AND (NOT $15::boolean OR ${reviewedOrganicSql})
+     ), page AS (
+       SELECT id,match_score FROM ranked
+       WHERE $16::uuid IS NULL OR (match_score,id)<($17::int,$16::uuid)
+       ORDER BY match_score DESC,id DESC LIMIT $18::int
+     )
+     ${listingProjection('FALSE')},page.match_score ${listingFrom}
+     JOIN page ON page.id=l.id ORDER BY page.match_score DESC,l.id DESC`,
+    [
+      request.quantity_kg,
+      wantsOrganic || wantsEuOrganic,
+      request.origin_countries,
+      request.incoterm,
+      request.delivery_location,
+      typeof quality?.grade === 'string' ? quality.grade : '',
+      typeof quality?.moistureMax === 'number' ? quality.moistureMax : null,
+      normalizeCommodity(String(request.commodity)),
+      input.search,
+      literal(input.search),
+      filters.origin,
+      literal(filters.origin),
+      filters.minimum,
+      filters.currency,
+      filters.organic,
+      input.cursor?.id || null,
+      input.cursor?.key || null,
+      input.limit + 1,
+    ],
+  );
+  const page = pageResult(result.rows, input, 'match_score');
   return { ...page, items: await decorate(execute, page.items) };
 }
 export async function holdingSummary(execute: Execute, organizationId: string) {
