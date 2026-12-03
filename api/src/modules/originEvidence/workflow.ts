@@ -1,3 +1,4 @@
+import { shipmentProductionEvidence } from '../production/workflow';
 import type { Request, Response, NextFunction } from 'express';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -7,7 +8,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { recordTradeAudit } from '../trading/transaction';
 import { lockRecallBoundary } from '../recall/safety';
 import { withTraceRead } from '../../services/traceGraphRepository';
-import { plotImpact, registerSharedLineage, staleOriginPlots } from './lineage';
+import { equalOriginRecords, plotImpact, registerSharedLineage, staleOriginPlots } from './lineage';
 import { milestoneOrder } from '../transport/responsibilities';
 import { assessOriginEvidence, evidenceSchema, type OriginEvidence } from './model';
 
@@ -48,12 +49,20 @@ export async function originEvidenceAllowsDispatch(
   const {
     rows: [revision],
   } = await latest(shipmentId, client.query.bind(client));
+  if (!revision) {
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM shipments sh JOIN sales_contracts c ON c.id=sh.contract_id
+       JOIN batch_holdings h ON h.id=c.holding_id JOIN material_lots ml ON ml.batch_id=h.batch_id
+       JOIN origin_lots origin ON origin.lot_id=ml.id WHERE sh.id=$1 AND origin.seller_id=c.seller_organization_id AND origin.activity->>'kind'='process'`,
+      [shipmentId],
+    );
+    return !rowCount;
+  }
   return (
-    !revision ||
-    (revision.plot_versions !== null &&
-      revision.decision === 'accepted' &&
-      revision.assessment.blockers.length === 0 &&
-      !(await staleOriginPlots(client.query.bind(client), sellerId, revision.plot_versions)).length)
+    revision.plot_versions !== null &&
+    revision.decision === 'accepted' &&
+    revision.assessment.blockers.length === 0 &&
+    !(await staleOriginPlots(client.query.bind(client), sellerId, revision.plot_versions)).length
   );
 }
 
@@ -124,6 +133,10 @@ export async function getOriginEvidence(req: Request, res: Response, next: NextF
     const stalePlots = current?.plot_versions
       ? await staleOriginPlots(query, shipment.seller_organization_id, current.plot_versions)
       : [];
+    const preparedEvidence =
+      org === shipment.seller_organization_id && canWrite
+        ? await shipmentProductionEvidence(query, id, org)
+        : null;
     res.set('Cache-Control', 'private, no-store').json({
       shipmentId: id,
       canSubmit:
@@ -140,6 +153,7 @@ export async function getOriginEvidence(req: Request, res: Response, next: NextF
         org === shipment.seller_organization_id &&
         (actor.permissions.includes('*') || actor.permissions.includes('batch.read')),
       stalePlots,
+      preparedEvidence,
       sharedPlots:
         org === shipment.seller_organization_id ? sharedPlots.map((plot) => plot.evidence) : [],
       current: current ? { ...current, ...downloads(current) } : null,
@@ -192,6 +206,34 @@ export async function submitOriginEvidence(req: Request, res: Response, next: Ne
         );
       if ((current?.revision ?? 0) !== baseRevision)
         throw new ConflictError('Evidence has changed. Reload before submitting.');
+      const prepared = await shipmentProductionEvidence(
+        client.query.bind(client),
+        id,
+        shipment.seller_organization_id,
+      );
+      if (prepared) {
+        if (
+          prepared.productCode !== evidence.productCode ||
+          prepared.productionPeriod !== evidence.productionPeriod ||
+          !equalOriginRecords(prepared.activities, evidence.activities) ||
+          !equalOriginRecords(prepared.allocations, evidence.allocations) ||
+          !equalOriginRecords(
+            prepared.plots.map(({ id }) => id).sort(),
+            evidence.plots.map(({ id }) => id).sort(),
+          )
+        )
+          throw new ConflictError(
+            'Shipment movements and quantities must match recorded production.',
+          );
+      } else {
+        const { rowCount } = await client.query(
+          `SELECT 1 FROM origin_lots origin JOIN material_lots ml ON ml.id=origin.lot_id
+           WHERE origin.seller_id=$1 AND origin.external_id=ANY($2) AND ml.batch_id IS NOT NULL LIMIT 1`,
+          [shipment.seller_organization_id, evidence.activities.map(({ lotId }) => lotId)],
+        );
+        if (rowCount)
+          throw new ConflictError('Choose the matching processed batch for this shipment.');
+      }
       const assessment = assessOriginEvidence(
         evidence,
         Math.round(Number(shipment.quantity_kg) * 1000),
@@ -202,7 +244,7 @@ export async function submitOriginEvidence(req: Request, res: Response, next: Ne
         id,
         evidence,
         assessment.plotIds,
-        current?.evidence,
+        current?.evidence ?? prepared ?? undefined,
       );
       await client.query(
         `INSERT INTO shipment_origin_evidence

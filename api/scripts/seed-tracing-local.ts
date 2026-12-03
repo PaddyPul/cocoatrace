@@ -1,7 +1,11 @@
 import { config } from '../src/config/env';
 import { getClient, pool } from '../src/db';
 import { requireDisposableTestDatabase } from '../src/testing/databaseSafety';
-import { createOriginScenario, password } from '../test/fixtures/origin-evidence/localScenario';
+import {
+  createOriginAccounts,
+  createOriginScenario,
+  password,
+} from '../test/fixtures/origin-evidence/localScenario';
 
 async function main() {
   const url = new URL(requireDisposableTestDatabase(config.databaseUrl));
@@ -15,6 +19,14 @@ async function main() {
   const client = await getClient();
   try {
     await client.query('BEGIN');
+    if (process.argv.includes('--upstream')) {
+      const { supplier, buyers } = await createOriginAccounts(client);
+      await client.query('COMMIT');
+      console.log(`Local rehearsal password: ${password}`);
+      console.log(`Supplier: ${supplier.email} | Start by creating a farm and plots`);
+      for (const buyer of buyers) console.log(`Buyer: ${buyer.email}`);
+      return;
+    }
     const scenario = await createOriginScenario(client);
     await client.query('COMMIT');
     console.log(`Local rehearsal password: ${password}`);

@@ -16,6 +16,7 @@ const geometry = z.discriminatedUnion('type', [
 const source = z.object({
   id: identifier,
   producer: label,
+  plotCode: label.optional(),
   country: z.string().regex(/^[A-Z]{2}$/),
   hectares: z.number().positive().max(1e8),
   geometry: geometry.nullable(),
@@ -39,6 +40,7 @@ const activity = z.discriminatedUnion('kind', [
     inputs: z.array(input).min(1).max(100),
     grams,
     lossGrams: grams.or(z.literal(0)),
+    eventType: z.enum(['blend', 'process', 'package', 'repack']).optional(),
   }),
 ]);
 

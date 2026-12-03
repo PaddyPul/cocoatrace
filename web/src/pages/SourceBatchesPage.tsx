@@ -1,3 +1,5 @@
+import ProductionForm from '../components/production/ProductionForm';
+import type { FarmPlot } from '../api/sources';
 import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useEffect, useState } from 'react';
@@ -29,6 +31,13 @@ export default function BatchesPage() {
 
   // Create batch modal
   const [showCreate, setShowCreate] = useState(false);
+  const [showProduction, setShowProduction] = useState(false);
+  const [harvestPlot, setHarvestPlot] = useState('');
+  const [plots, setPlots] = useState<FarmPlot[]>([]);
+  const [plotCursor, setPlotCursor] = useState<string | null>(null);
+  const [plotNext, setPlotNext] = useState<string | null>(null);
+  const [plotError, setPlotError] = useState('');
+
   const [cbFarmId, setCbFarmId] = useState('');
   const [cbCrop, setCbCrop] = useState('');
   const [cbHarvestDate, setCbHarvestDate] = useState('');
@@ -74,6 +83,26 @@ export default function BatchesPage() {
     };
   }, [cbFarmId]);
 
+  useEffect(() => {
+    let active = true;
+    if (!cbFarmId || !showCreate) return;
+    farmsApi
+      .plotsPage(cbFarmId, { limit: '50', ...(plotCursor ? { cursor: plotCursor } : {}) })
+      .then((result) => {
+        if (active) {
+          setPlots((current) => (plotCursor ? [...current, ...result.items] : result.items));
+          setPlotNext(result.nextCursor);
+          setPlotError('');
+        }
+      })
+      .catch((error: Error) => {
+        if (active) setPlotError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cbFarmId, showCreate, plotCursor]);
+
   useUnsavedChanges(
     Boolean(
       showCreate && (cbFarmId || cbCrop.trim() || cbHarvestDate || cbQty || cbMoisture || cbGrade),
@@ -88,6 +117,10 @@ export default function BatchesPage() {
     discardBatch(() => {
       setShowCreate(false);
       setCbFarmId('');
+      setHarvestPlot('');
+      setPlotCursor(null);
+      setPlotNext(null);
+      setPlots([]);
       setCbCrop('');
       setCbHarvestDate('');
       setCbQty(0);
@@ -107,6 +140,7 @@ export default function BatchesPage() {
     try {
       const batch = await batchesApi.create({
         farmId: cbFarmId,
+        plotIds: harvestPlot ? [harvestPlot] : undefined,
         crop: cbCrop.trim(),
         harvestDate: cbHarvestDate,
         quantityKg: Number(cbQty),
@@ -115,6 +149,10 @@ export default function BatchesPage() {
       });
       setShowCreate(false);
       setCbFarmId('');
+      setHarvestPlot('');
+      setPlotCursor(null);
+      setPlotNext(null);
+      setPlots([]);
       setCbCrop('');
       setCbHarvestDate('');
       setCbQty(0);
@@ -156,6 +194,11 @@ export default function BatchesPage() {
           <div className="text-xs text-text-muted">
             {filtered.length} on this page · batch{filtered.length !== 1 ? 'es' : ''}
           </div>
+          {canDo('batch.create') && canDo('holding.create') && (
+            <button className="btn btn-sm" onClick={() => setShowProduction(true)}>
+              Record production
+            </button>
+          )}
           {canDo('batch.create') && (
             <button className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
               + Create Batch
@@ -242,6 +285,25 @@ export default function BatchesPage() {
         )}
       </div>
 
+      {showProduction && (
+        <WorkspaceDialog label="Record production" onClose={() => setShowProduction(false)}>
+          <div className="modal space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="modal-title">Record production</h2>
+              <button className="btn btn-sm" onClick={() => setShowProduction(false)}>
+                Close
+              </button>
+            </div>
+            <ProductionForm
+              onCreated={(batchId) => {
+                setShowProduction(false);
+                navigate(`/batches/${batchId}`);
+              }}
+            />
+          </div>
+        </WorkspaceDialog>
+      )}
+
       {/* Create Batch Modal */}
       {showCreate && (
         <WorkspaceDialog label="Create Batch" onClose={() => !cbLoading && closeBatch()}>
@@ -266,9 +328,40 @@ export default function BatchesPage() {
                 disabled={cbLoading}
                 onChange={(farm) => {
                   setCbFarmId(farm?.id || '');
+                  setHarvestPlot('');
+                  setPlots([]);
+                  setPlotCursor(null);
+                  setPlotNext(null);
+
                   setCbCrop('');
                 }}
               />
+              {cbFarmId && (
+                <>
+                  <label className="block">
+                    Harvest plot
+                    <select
+                      className="form-select"
+                      value={harvestPlot}
+                      disabled={cbLoading}
+                      onChange={(event) => setHarvestPlot(event.target.value)}
+                    >
+                      <option value="">Choose a plot for production tracing</option>
+                      {plots.map((plot) => (
+                        <option key={plot.id} value={plot.id}>
+                          {plot.plot_code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {plotNext && (
+                    <button type="button" className="btn" onClick={() => setPlotCursor(plotNext)}>
+                      Load more plots
+                    </button>
+                  )}
+                  {plotError && <p role="alert">{plotError}</p>}
+                </>
+              )}
               <input
                 type="date"
                 className="form-input"

@@ -11,7 +11,7 @@ export function shipmentEvidence(kg: number) {
   return evidence;
 }
 
-export async function createOriginScenario(client: PoolClient) {
+export async function createOriginAccounts(client: PoolClient) {
   const run = randomUUID().slice(0, 8);
   const passwordHash = await bcrypt.hash(password, 10);
   const accounts = [];
@@ -32,7 +32,21 @@ export async function createOriginScenario(client: PoolClient) {
       [`Karatina ${label} ${run}`, type, country, email, passwordHash],
     );
     const permissions = ['shipment.read', 'shipment.update', 'batch.read', 'contract.read'];
-    if (label === 'supplier') permissions.push('recall.manage');
+    if (label === 'supplier') {
+      permissions.push(
+        'recall.manage',
+        'farm.read',
+        'farm.create',
+        'batch.create',
+        'holding.read',
+        'holding.create',
+        'listing.read',
+        'listing.create',
+        'offer.respond',
+        'payment.read',
+        'payment.request',
+      );
+    } else permissions.push('listing.read', 'offer.create', 'payment.read', 'payment.confirm');
     await client.query(
       `WITH role AS (INSERT INTO roles(name,permissions) VALUES($1,$2) RETURNING id)
       INSERT INTO user_roles(user_id,role_id) SELECT $3,id FROM role`,
@@ -46,6 +60,11 @@ export async function createOriginScenario(client: PoolClient) {
     accounts.push({ ...account, email });
   }
   const [supplier, ...buyers] = accounts;
+  return { supplier, buyers, run };
+}
+
+export async function createOriginScenario(client: PoolClient) {
+  const { supplier, buyers, run } = await createOriginAccounts(client);
   const {
     rows: [batch],
   } = await client.query<{ id: string }>(

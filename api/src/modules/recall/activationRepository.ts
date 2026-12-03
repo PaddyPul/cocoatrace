@@ -87,7 +87,7 @@ export async function persistRecallActivation(
   budget.step();
   await client.query(
     `INSERT INTO recall_safety_holds(recall_id,entity_type,entity_id)
-      SELECT $1,'holding',id FROM batch_holdings WHERE batch_id=ANY($2::uuid[]) ON CONFLICT DO NOTHING`,
+      SELECT $1,'holding',id FROM batch_holdings WHERE batch_id=ANY($2::uuid[]) AND status<>'consumed' ON CONFLICT DO NOTHING`,
     [recall.id, affectedBatchIds],
   );
   const withdrawn = await client.query<{ id: string }>(

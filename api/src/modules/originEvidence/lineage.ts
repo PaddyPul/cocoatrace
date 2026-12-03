@@ -5,13 +5,15 @@ import { calculateTraceForward } from '../../services/recallTrace';
 import { TRACE_LIMITS, checkTraceSize } from '../trace/limits';
 import type { OriginEvidence } from './model';
 
-type Plot = OriginEvidence['plots'][number];
-type Activity = OriginEvidence['activities'][number];
+export type OriginPlot = OriginEvidence['plots'][number];
+type Plot = OriginPlot;
+export type OriginActivity = OriginEvidence['activities'][number];
 
+type Activity = OriginActivity;
 type PlotRow = { version: number; evidence: Plot };
 type LotRow = { lot_id: string; activity: Activity; plot_id: string | null };
 
-function equal(left: unknown, right: unknown): boolean {
+export function equalOriginRecords(left: unknown, right: unknown): boolean {
   function ordered(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(ordered);
     if (!value || typeof value !== 'object') return value;
@@ -39,7 +41,12 @@ export async function staleOriginPlots(
   return ids.filter((id) => current.get(id) !== versions[id]);
 }
 
-async function registerPlot(client: PoolClient, sellerId: string, plot: Plot, previous?: Plot) {
+export async function registerPlot(
+  client: PoolClient,
+  sellerId: string,
+  plot: Plot,
+  previous?: Plot,
+) {
   const {
     rows: [current],
   } = await client.query<PlotRow>(
@@ -53,8 +60,8 @@ async function registerPlot(client: PoolClient, sellerId: string, plot: Plot, pr
     );
     return 1;
   }
-  if (equal(current.evidence, plot)) return current.version;
-  if (!previous || !equal(current.evidence, previous))
+  if (equalOriginRecords(current.evidence, plot)) return current.version;
+  if (!previous || !equalOriginRecords(current.evidence, previous))
     throw new ConflictError(
       `Plot ${plot.id} has newer shared evidence. Copy the current shared plot before submitting.`,
     );
@@ -65,7 +72,7 @@ async function registerPlot(client: PoolClient, sellerId: string, plot: Plot, pr
   return current.version + 1;
 }
 
-async function recordActivity(
+export async function recordActivity(
   client: PoolClient,
   sellerId: string,
   productCode: string,
@@ -83,8 +90,8 @@ async function recordActivity(
   const plotId = activity.kind === 'receipt' ? activity.plotId : null;
   if (current) {
     if (
-      !equal(current.activity, physicalRecord) ||
-      current.product_name !== `Origin evidence ${productCode}`
+      !equalOriginRecords(current.activity, physicalRecord) ||
+      (activity.kind === 'process' && current.product_name !== `Origin evidence ${productCode}`)
     )
       throw new ConflictError(
         `Lot ${activity.lotId} already has different physical records. Use the original event data.`,
@@ -137,8 +144,8 @@ async function recordActivity(
       rows: [{ id: eventId }],
     } = await client.query<{ id: string }>(
       `INSERT INTO transformation_events(event_code,event_type,facility_organization_id,occurred_at)
-       VALUES('ORIGIN-'||gen_random_uuid(),'process',$1,NOW()) RETURNING id`,
-      [sellerId],
+       VALUES('ORIGIN-'||gen_random_uuid(),$2,$1,NOW()) RETURNING id`,
+      [sellerId, activity.eventType ?? 'process'],
     );
     await client.query(
       `INSERT INTO lot_genealogy_edges(transformation_event_id,source_lot_id,destination_lot_id,allocated_input_kg)

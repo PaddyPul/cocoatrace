@@ -10,7 +10,20 @@ type Revision = {
   submitted_at: string;
 };
 
-type Plot = { id: string };
+type Plot = {
+  id: string;
+  producer?: string;
+  plotCode?: string;
+  locationEvidence?: string;
+  landUseEvidence?: string;
+  legalityEvidence?: string;
+};
+type OriginDraft = { plots: Plot[] };
+const evidenceFields = [
+  ['locationEvidence', 'Location evidence reference'],
+  ['landUseEvidence', 'Land-use evidence reference'],
+  ['legalityEvidence', 'Legal-production evidence reference'],
+] as const;
 type PlotImpact = {
   plotId: string;
   shipments: {
@@ -29,6 +42,7 @@ type Workspace = {
   canViewImpact: boolean;
   stalePlots: string[];
   sharedPlots: Plot[];
+  preparedEvidence: OriginDraft | null;
   history: Revision[];
   current:
     | (Revision & {
@@ -57,6 +71,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
   const path = `/shipments/${shipmentId}/origin-evidence`;
   const [data, setData] = useState<Workspace>();
   const [draft, setDraft] = useState('');
+  const [structured, setStructured] = useState<OriginDraft>();
   const [draftRevision, setDraftRevision] = useState(0);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -288,6 +303,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               type="button"
               disabled={busy}
               onClick={() => {
+                setStructured(undefined);
                 setDraft(JSON.stringify(current.evidence, null, 2));
                 setDraftRevision(current.revision);
               }}
@@ -301,6 +317,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               type="button"
               disabled={busy}
               onClick={() => {
+                setStructured(undefined);
                 const shared = new Map(data.sharedPlots.map((plot) => [plot.id, plot]));
                 setDraft(
                   JSON.stringify(
@@ -318,6 +335,53 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               Copy revision with current shared plots
             </button>
           )}
+          {data.preparedEvidence && (
+            <>
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!data.preparedEvidence) return;
+                  setStructured(data.preparedEvidence);
+                  setDraft(JSON.stringify(data.preparedEvidence, null, 2));
+                  setDraftRevision(current?.revision ?? 0);
+                }}
+              >
+                Use recorded production
+              </button>
+              {structured?.plots.map((plot) => (
+                <fieldset key={plot.id} className="space-y-2">
+                  <legend className="font-semibold">
+                    {plot.producer || 'Plot'} · {plot.plotCode || plot.id}
+                  </legend>
+                  {evidenceFields.map(([key, label]) => (
+                    <label className="block" key={key}>
+                      {label}
+                      <input
+                        className="form-input"
+                        disabled={busy}
+                        maxLength={300}
+                        value={plot[key] ?? ''}
+                        onChange={(event) => {
+                          const next = {
+                            ...structured,
+                            plots: structured.plots.map((row) =>
+                              row.id === plot.id
+                                ? { ...row, [key]: event.target.value || undefined }
+                                : row,
+                            ),
+                          };
+                          setStructured(next);
+                          setDraft(JSON.stringify(next, null, 2));
+                        }}
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </>
+          )}
           <label className="block">
             Import evidence JSON
             <input
@@ -333,6 +397,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
                 void run(async () => {
                   if (file.size > 100 * 1024)
                     throw new Error('Select an evidence file smaller than 100 KB.');
+                  setStructured(undefined);
                   setDraft(await file.text());
                   setDraftRevision(base);
                 });
@@ -348,6 +413,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               disabled={busy}
               onChange={(event) => {
                 if (!draft) setDraftRevision(current?.revision ?? 0);
+                setStructured(undefined);
                 setDraft(event.target.value);
               }}
             />
@@ -365,6 +431,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
                 }
                 await api('POST', path, { baseRevision: draftRevision, evidence: parsed });
                 setDraft('');
+                setStructured(undefined);
               })
             }
           >
