@@ -141,6 +141,7 @@ test('farm entry uses a cooperative identifier and starts plot crop entry blank'
   await page.getByRole('button', { name: '+ Create Farm', exact: true }).first().click();
   await expect(page.getByPlaceholder('Farming cooperative ID', { exact: true })).toBeVisible();
   await page.getByPlaceholder('Farm name *', { exact: true }).fill('Yam farm');
+  await page.getByLabel('Farm country code *', { exact: true }).fill('GH');
   await page.getByPlaceholder('Region *', { exact: true }).fill('Northern');
   await page.getByPlaceholder('District *', { exact: true }).fill('Tamale');
   await page.locator('.modal').getByRole('button', { name: 'Create Farm', exact: true }).click();

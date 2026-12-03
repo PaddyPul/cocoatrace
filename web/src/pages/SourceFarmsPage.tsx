@@ -23,6 +23,7 @@ export default function FarmsPage() {
   const { items: data, loading, error, refresh: refetch } = page;
   const [showCreate, setShowCreate] = useState(false);
   const [cfName, setCfName] = useState('');
+  const [cfCountry, setCfCountry] = useState('');
   const [cfRegion, setCfRegion] = useState('');
   const [cfDistrict, setCfDistrict] = useState('');
   const [cfCommunity, setCfCommunity] = useState('');
@@ -45,14 +46,14 @@ export default function FarmsPage() {
 
   useUnsavedChanges(
     Boolean(
-      (showCreate && (cfName || cfRegion || cfDistrict || cfCommunity || cfTraceId)) ||
+      (showCreate && (cfName || cfCountry || cfRegion || cfDistrict || cfCommunity || cfTraceId)) ||
         (showPlot && (plotCode || plotArea || plotCrops.trim() || plotGpsLat || plotGpsLng)),
     ),
     'Farm and plot entry',
   );
 
   const discardFarm = useDiscardChanges(
-    Boolean(cfName || cfRegion || cfDistrict || cfCommunity || cfTraceId),
+    Boolean(cfName || cfCountry || cfRegion || cfDistrict || cfCommunity || cfTraceId),
   );
   const discardPlot = useDiscardChanges(
     Boolean(plotCode || plotArea || plotCrops.trim() || plotGpsLat || plotGpsLng),
@@ -61,6 +62,7 @@ export default function FarmsPage() {
     discardFarm(() => {
       setShowCreate(false);
       setCfName('');
+      setCfCountry('');
       setCfRegion('');
       setCfDistrict('');
       setCfCommunity('');
@@ -84,11 +86,17 @@ export default function FarmsPage() {
       setCfError('Name, region, and district required');
       return;
     }
+    const country = cfCountry.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) {
+      setCfError('Enter the farm location as a two-letter country code, such as GH or KE.');
+      return;
+    }
     setCfLoading(true);
     setCfError('');
     try {
       const farm = await farmsApi.create({
         name: cfName,
+        country,
         region: cfRegion,
         district: cfDistrict,
         community: cfCommunity || undefined,
@@ -96,6 +104,7 @@ export default function FarmsPage() {
       });
       setShowCreate(false);
       setCfName('');
+      setCfCountry('');
       setCfRegion('');
       setCfDistrict('');
       setCfCommunity('');
@@ -280,6 +289,17 @@ export default function FarmsPage() {
                 value={cfName}
                 onChange={(e) => setCfName(e.target.value)}
               />
+              <label className="block text-sm">
+                Farm country code *
+                <input
+                  className="form-input mt-1"
+                  placeholder="e.g. GH or KE"
+                  value={cfCountry}
+                  onChange={(e) => setCfCountry(e.target.value.toUpperCase())}
+                  maxLength={2}
+                  required
+                />
+              </label>
               <input
                 className="form-input"
                 placeholder="Region *"

@@ -1121,3 +1121,11 @@ INV-001, INV-003, IDN-021, OPS-008 and OPS-009 remain IN PROGRESS. The founder h
 ### 2026-11-02 — Hosted-demo stabilization and evidence reconciliation
 
 Founder-provided VM output records merged main ab7dcfbf40429b17f996ff9f5805e4ded86c1387, successful CI-gated ARM64 builds, private administrator creation and healthy PostgreSQL/ClamAV/API. A temporary IPv4 web health override enabled HTTPS readiness on 2026-10-26. Founder confirms Request access and real Gmail delivery, with spam placement unresolved. This candidate supplies permanent health/Git/bootstrap fixes and a separate consistent snapshot/isolated restore verifier. Native exact-candidate release, GitHub disposable restore fixture, hosted update/restart, non-empty evidence restore and off-VM disaster recovery remain pending. No whole backlog item is newly closed. See runbooks/HOSTED_DEMO_STABILITY.md and releases/HOSTED_DEMO_STABILITY_PR.md.
+
+### 2026-12-03 — Farm country default on source registration
+
+**Confirmed defect.** Create Farm omitted country. API validation supplied `GH` without consulting the supplier organisation. A farm in Nyeri County, Mathira East, Karatina could therefore display Ghana. Farm country also feeds listing and provenance views.
+
+**Candidate fix.** Require a farm country code on creation and keep historical records readable. A country of `GH` alone cannot identify an affected record. Correct only individually confirmed records. The known demo record is Mwangaza Ridge Coffee Farm in the Paddy BetterECO workspace and its intended country is `KE`.
+
+**Backfill procedure.** Confirm the farm and owning organisation IDs in the target database and verify the farm's reported location against its evidence. Preview using `node --import tsx api/scripts/backfill-farm-country.ts --farm-id <uuid> --organization-id <uuid> --from GH --to KE` from the repository root with the target database configuration. After reviewing the preview, repeat with `--apply --actor-id <active-user-uuid-in-the-organisation>`. Apply records an audit entry in the same transaction as the correction. The command stops for non-supplier-declared farms and for linked harvests or certificates that need separate review. Verify the same record shows `KE` in Farm Details after applying. Hosted execution remains open.

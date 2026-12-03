@@ -53,7 +53,7 @@ export const acceptInvitationSchema = z.object({
 
 export const createFarmSchema = z.object({
   name: z.string().min(1),
-  country: z.string().length(2).default('GH'),
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use a two-letter farm country code'),
   region: z.string().min(1),
   district: z.string().min(1),
   community: z.string().optional(),
