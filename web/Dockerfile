@@ -15,7 +15,7 @@ RUN npm run build --workspace=web
 FROM nginxinc/nginx-unprivileged:stable-alpine-slim
 # Refresh security fixes when the upstream image has not yet been rebuilt.
 USER root
-RUN apk upgrade --no-cache musl musl-utils
+RUN apk upgrade --no-cache
 USER 101
 COPY --from=builder /app/web/dist /usr/share/nginx/html
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
