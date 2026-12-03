@@ -83,7 +83,7 @@ test('every literal workspace translation key is registered', () => {
   for (const file of [
     '../web/src/components/layout/Layout.tsx',
     '../web/src/components/layout/Sidebar.tsx',
-    '../web/src/i18n/LanguageProvider.tsx',
+    '../web/src/i18n/LanguageSelector.tsx',
     '../web/src/pages/SourcingRequestsPage.tsx',
     '../web/src/pages/ExperienceHomePage.tsx',
   ]) {
