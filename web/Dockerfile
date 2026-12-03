@@ -15,7 +15,12 @@ RUN npm run build --workspace=web
 FROM nginxinc/nginx-unprivileged:stable-alpine-slim
 # Refresh security fixes when the upstream image has not yet been rebuilt.
 USER root
-RUN apk upgrade --no-cache
+# The base image pins nginx to an exact version in apk world.
+# Replace that constraint using the same signed repository as the base image.
+RUN apk upgrade --no-cache \
+  && apk add --no-cache --upgrade \
+    --repository "@nginxorg https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+    'nginx@nginxorg>=1.30.7-r0'
 USER 101
 COPY --from=builder /app/web/dist /usr/share/nginx/html
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
