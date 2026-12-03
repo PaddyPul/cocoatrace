@@ -38,6 +38,7 @@ export interface PublishedProductRow extends ProfileRow {
 }
 export interface PlotSummaryRow {
   plot_count: number;
+  linked_plot_count: number;
   total_area_hectares: number;
   geolocation_complete: boolean | null;
   eudr_cutoff_checked: boolean | null;

@@ -1,3 +1,4 @@
+import { incoterms } from '../domains/marketplace/incoterms';
 import { ApiError } from '../api/errors';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import BatchEvidence from '../components/catalog/BatchEvidence';
@@ -101,14 +102,20 @@ export default function BatchDetailPage() {
         if (!active) return;
         if (!d?.batch || d.batch.id !== id) throw new Error('Invalid batch response.');
         setBatch(d.batch);
+        const origin = [
+          d.batch.region || d.batch.source_region,
+          d.batch.country || d.batch.source_country,
+        ]
+          .filter(Boolean)
+          .join(', ');
         setPushBaseline({
           quantity: d.batch.quantity_kg || 0,
-          origin: d.batch.region ? `${d.batch.region}, Ghana` : 'Tema, Ghana',
-          destination: 'Rotterdam, Netherlands',
+          origin: origin,
+          destination: '',
         });
         setPqty(d.batch.quantity_kg || 0);
-        setPorigin(d.batch.region ? `${d.batch.region}, Ghana` : 'Tema, Ghana');
-        setPdest('Rotterdam, Netherlands');
+        setPorigin(origin);
+        setPdest('');
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : 'Batch could not be loaded.');
@@ -234,6 +241,10 @@ export default function BatchDetailPage() {
       setPushErr('Quantity and price required');
       return;
     }
+    if (!porigin.trim() || !pdest.trim()) {
+      setPushErr('Enter an origin and a named destination or pickup point.');
+      return;
+    }
     setPushing(true);
     setPushErr('');
     try {
@@ -242,8 +253,8 @@ export default function BatchDetailPage() {
         pricePerKg: Number(pprice),
         currency: pcurrency,
         incoterm: pincoterm,
-        originLocation: porigin,
-        destinationLocation: pdest,
+        originLocation: porigin.trim(),
+        destinationLocation: pdest.trim(),
       });
       setCreatedListingId(listing.id);
       clearPushDraft();
@@ -573,10 +584,9 @@ export default function BatchDetailPage() {
                     value={pincoterm}
                     onChange={(e) => setPincoterm(e.target.value)}
                   >
-                    <option>CIF</option>
-                    <option>FOB</option>
-                    <option>EXW</option>
-                    <option>DDP</option>
+                    {incoterms.map((term) => (
+                      <option key={term}>{term}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-border text-sm">
@@ -601,7 +611,7 @@ export default function BatchDetailPage() {
                   <button
                     className="btn btn-primary flex-1 justify-center"
                     onClick={handlePush}
-                    disabled={pushing || !pqty || !pprice}
+                    disabled={pushing || !pqty || !pprice || !porigin.trim() || !pdest.trim()}
                   >
                     {pushing ? 'Creating…' : 'Create Listing'}
                   </button>

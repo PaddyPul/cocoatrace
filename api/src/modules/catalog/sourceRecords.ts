@@ -14,7 +14,7 @@ export const batchVisible = `($2::boolean OR b.current_holder_id=$1::uuid OR f.f
   OR EXISTS(SELECT 1 FROM batch_attestations a WHERE a.batch_id=b.id AND a.certifier_organization_id=$1::uuid)
   OR EXISTS(SELECT 1 FROM batch_holdings h JOIN sales_contracts c ON c.holding_id=h.id WHERE h.batch_id=b.id AND (c.seller_organization_id=$1::uuid OR c.buyer_organization_id=$1::uuid)))`;
 const farmSelect = 'SELECT f.*,o.name AS farmer_org_name';
-const batchSelect = 'SELECT b.*,f.name AS farm_name,o.name AS holder_name';
+const batchSelect = 'SELECT b.*,f.name AS farm_name,f.region,f.country,o.name AS holder_name';
 // Exact option lookup shares the list boundary, rather than the broader detail policy.
 export async function sourceOptionById(
   execute: Execute,

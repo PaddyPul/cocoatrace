@@ -73,6 +73,7 @@ export interface PublicProduct {
     officialTraceabilityId?: string;
     verificationStatus: string;
     plot_count: number;
+    linked_plot_count?: number;
     total_area_hectares: number;
     geolocation_complete: boolean;
     eudr_cutoff_checked: boolean;

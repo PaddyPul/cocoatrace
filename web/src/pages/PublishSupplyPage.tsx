@@ -1,3 +1,4 @@
+import { incoterms } from '../domains/marketplace/incoterms';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useCatalogPage } from '../components/catalog/useCatalogPage';
 import PageNavigation from '../components/catalog/PageNavigation';
@@ -269,9 +270,9 @@ export default function PublishSupplyPage() {
                     value={incoterm}
                     onChange={(e) => setIncoterm(e.target.value)}
                   >
-                    <option>CIF</option>
-                    <option>FOB</option>
-                    <option>DAP</option>
+                    {incoterms.map((term) => (
+                      <option key={term}>{term}</option>
+                    ))}
                   </select>
                 </Field>
                 <Field label="Destination">

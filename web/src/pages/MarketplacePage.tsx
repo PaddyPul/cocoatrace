@@ -132,7 +132,8 @@ export default function MarketplacePage() {
     origin,
     minimum: minimumQuantity || '0',
     currency,
-    sort: sort === 'match' ? 'id' : sort,
+    sort: sort === 'match' && !activeRequest ? 'id' : sort,
+    ...(sort === 'match' && activeRequest ? { requestId: activeRequest.id } : {}),
   });
   const loading = page.loading || (matchingRequest && requestLoading);
   const error = page.error;
@@ -185,10 +186,10 @@ export default function MarketplacePage() {
         : all;
     const ranked = candidates.map((item) => ({
       item,
-      score: score(item, activeRequest),
+      score: item.match_score ?? score(item),
       gaps: gaps(item, activeRequest),
     }));
-    if (sort === 'match') ranked.sort((a, b) => b.score - a.score);
+    if (sort === 'match' && !activeRequest) ranked.sort((a, b) => b.score - a.score);
     if (publishedId)
       ranked.sort((a, b) => Number(b.item.id === publishedId) - Number(a.item.id === publishedId));
     return ranked;
@@ -250,9 +251,10 @@ export default function MarketplacePage() {
               Evaluate supply before the first email.
             </h2>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-text-muted">
-              Match scores compare commercial fit and documented readiness within the current page.
-              Search and filters narrow the results before paging. Missing proof remains visible and
-              no supplier is described as risk-free.
+              Match scores compare recorded listing details with your brief. A score is not a
+              guarantee of delivery or evidence approval. Search and filters narrow the results
+              before paging. Missing proof remains visible and no supplier is described as
+              risk-free.
             </p>
           </div>
           {contextRequest ? (
@@ -456,7 +458,7 @@ export default function MarketplacePage() {
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
-          <option value="match">Best match on this page</option>
+          <option value="match">Best match</option>
           <option value="price" disabled={!currency}>
             Lowest price
           </option>
@@ -538,8 +540,8 @@ export default function MarketplacePage() {
                       ? 'Recall hold'
                       : item.id === publishedId
                         ? 'Just published'
-                        : activeRequest
-                          ? `${match}% request match`
+                        : item.match_score != null
+                          ? `${match}% recorded fit`
                           : 'Published supply'}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1 text-[10px] text-white/75">
@@ -568,7 +570,7 @@ export default function MarketplacePage() {
                       {Number(item.available_quantity_kg).toLocaleString()} kg available
                     </p>
                   </div>
-                  {activeRequest && <MatchRing value={match} />}
+                  {item.match_score != null && <MatchRing value={match} />}
                 </div>
                 <div className="mt-5 flex items-end justify-between border-y border-border py-4">
                   <div>
@@ -682,28 +684,11 @@ function normalized(value?: string) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-function score(item: Listing, request?: SourcingRequest) {
-  if (!request) {
-    let value = 55;
-    if (isReviewed(item.trust?.organic)) value += 20;
-    if (item.farm_region || item.source_country) value += 10;
-    return Math.min(95, value);
-  }
-  let value = normalized(item.crop) === normalized(request.commodity) ? 40 : 0;
-  if (Number(item.available_quantity_kg) >= Number(request.quantity_kg)) value += 20;
-  else
-    value += Math.round(
-      20 * Math.min(1, Number(item.available_quantity_kg) / Number(request.quantity_kg)),
-    );
-  const wantsOrganic = Boolean(
-    request.assurance_requirements?.organic || request.assurance_requirements?.euOrganic,
-  );
-  if (!wantsOrganic || isReviewed(item.trust?.organic)) value += 20;
-  const countries = request.origin_countries || [];
-  if (!countries.length || countries.includes(item.farm_country || item.source_country || ''))
-    value += 10;
-  if (item.incoterm === request.incoterm) value += 10;
-  return Math.min(100, value);
+function score(item: Listing) {
+  let value = 55;
+  if (isReviewed(item.trust?.organic)) value += 20;
+  if (item.farm_region || item.source_country) value += 10;
+  return value;
 }
 function gaps(item: Listing, request?: SourcingRequest) {
   const items: string[] = [];
@@ -730,6 +715,21 @@ function gaps(item: Listing, request?: SourcingRequest) {
   )
     items.push('origin mismatch');
   if (item.incoterm !== request.incoterm) items.push('Incoterm differs');
+  const location = item.destination_location?.trim().toLowerCase();
+  if (request.delivery_location && location !== request.delivery_location.trim().toLowerCase())
+    items.push(location ? 'destination differs' : 'destination not recorded');
+  if (request.required_by) items.push('delivery date needs confirmation');
+  const quality = request.quality_requirements;
+  if (
+    typeof quality?.grade === 'string' &&
+    item.grade?.trim().toLowerCase() !== quality.grade.trim().toLowerCase()
+  )
+    items.push(item.grade ? 'grade differs' : 'grade not recorded');
+  if (typeof quality?.moistureMax === 'number') {
+    if (item.moisture_percent == null) items.push('moisture not recorded');
+    else if (Number(item.moisture_percent) > quality.moistureMax)
+      items.push('moisture exceeds limit');
+  }
   return items;
 }
 function Signal({ ok, label, value }: { ok: boolean; label: string; value: string }) {
