@@ -44,7 +44,7 @@ export const farms = {
     }>('GET', `/farms/${id}?certificateMode=paged&plotMode=paged`),
   create: (data: {
     name: string;
-    country?: string;
+    country: string;
     region: string;
     district: string;
     community?: string;

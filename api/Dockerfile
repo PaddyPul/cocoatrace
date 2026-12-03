@@ -12,7 +12,8 @@ RUN BUILD_GIT_SHA="$BUILD_GIT_SHA" npm run build --workspace=api
 
 FROM node:24-alpine AS runtime
 WORKDIR /app
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN apk upgrade --no-cache \
+  && addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY package*.json ./
 COPY api/package*.json ./api/
 # tsx is an explicit runtime dependency for reviewed maintenance/migration CLIs.

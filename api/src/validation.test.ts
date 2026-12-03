@@ -41,15 +41,19 @@ describe('createFarmSchema', () => {
   it('accepts valid farm data', () => {
     const result = createFarmSchema.parse({
       name: 'Test Farm',
-      region: 'Ashanti',
-      district: 'Kumasi',
+      country: ' ke ',
+      region: 'Nyeri County',
+      district: 'Mathira East',
     });
     expect(result.name).toBe('Test Farm');
-    expect(result.country).toBe('GH');
+    expect(result.country).toBe('KE');
   });
 
   it('rejects missing required fields', () => {
-    expect(() => createFarmSchema.parse({ name: 'Test' })).toThrow();
+    expect(createFarmSchema.safeParse({ name: 'Test' }).success).toBe(false);
+    const farm = { name: 'Test Farm', region: 'Ashanti', district: 'Kumasi' };
+    expect(createFarmSchema.safeParse(farm).success).toBe(false);
+    expect(createFarmSchema.safeParse({ ...farm, country: '1A' }).success).toBe(false);
   });
 });
 

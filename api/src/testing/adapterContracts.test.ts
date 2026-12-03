@@ -47,6 +47,9 @@ const contracts = [
 ] as const;
 
 function implementations(text: string): string[] {
+  // Only files with an implements clause can contain a concrete adapter.
+  // Keep the AST check for candidates so comments and other lookalikes do not count.
+  if (!text.includes('implements')) return [];
   const file = ts.createSourceFile('adapter.ts', text, ts.ScriptTarget.Latest, true);
   const found: string[] = [];
   function visit(node: ts.Node): void {

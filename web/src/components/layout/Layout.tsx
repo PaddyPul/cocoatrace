@@ -9,7 +9,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { supportLink } from '../../domains/support/context';
 import { Bell, LifeBuoy, Menu, Search, Sparkles, X } from 'lucide-react';
 import PilotFeedback from '../shared/PilotFeedback';
-import { LanguageSelector } from '../../i18n/LanguageProvider';
+import { LanguageSelector } from '../../i18n/LanguageSelector';
 import { useNavigationLanguage as useLanguage } from '../../navigation/useNavigationLanguage';
 import { webConfig } from '../../config';
 

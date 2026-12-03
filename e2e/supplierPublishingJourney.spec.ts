@@ -167,6 +167,7 @@ test('source supplier creates farm, plot and harvest, attaches proof, and publis
   await page.getByRole('button', { name: 'Register source', exact: true }).click();
   await page.getByRole('button', { name: '+ Create Farm', exact: true }).first().click();
   await page.getByPlaceholder('Farm name *', { exact: true }).fill('Publishing source farm');
+  await page.getByLabel('Farm country code *', { exact: true }).fill('GH');
   await page.getByPlaceholder('Region *', { exact: true }).fill('Northern');
   await page.getByPlaceholder('District *', { exact: true }).fill('Tamale');
   const createdFarm = page.waitForResponse(
