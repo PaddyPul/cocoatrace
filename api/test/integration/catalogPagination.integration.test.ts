@@ -28,8 +28,8 @@ async function stock(owner:Actor,n:number,warehouse:string):Promise<Stock> {
   const result={batch,holdings,listings};stocks.push(result);return result;
 }
 const get=(path:string,parameters:Record<string,string>={},owner?:Actor)=>request(app).get(path).query(parameters).set('Authorization',`Bearer ${(owner||seller).token}`);
-async function pageItems(path:string,parameters:Record<string,string>={}) {
-  const response=await get(path,parameters);
+async function pageItems(path:string,parameters:Record<string,string>={},owner?:Actor) {
+  const response=await get(path,parameters,owner);
   expect(response.status,`${path}: HTTP ${response.status}; code=${String(response.body.code||'none')}`).toBe(200);
   expect(Array.isArray(response.body.items)).toBe(true);
   return response.body.items;
@@ -138,21 +138,24 @@ describe('inventory/marketplace pages and aggregate totals',()=>{
   });
 
   it('applies literal search, request commodity, origin, minimum and exact numeric ordering before page limits',async()=>{
-    const first=await get('/listings/page',{mine:'true',limit:'1',sort:'price',currency:'EUR'});expect(first.status).toBe(200);
-    const next=await get('/listings/page',{mine:'true',limit:'1',sort:'price',currency:'EUR',cursor:first.body.nextCursor});expect(next.status).toBe(200);expect(next.body.items[0].id).not.toBe(first.body.items[0].id);
-    expect((await get('/listings/page',{mine:'true',commodity:'raw peanut nuts',origin:'Tema',minimum:'1',limit:'2'})).body.items).toHaveLength(2);
-    expect((await get('/listings/page',{mine:'true',commodity:'cocoa'})).body.items).toEqual([]);
-    expect((await get('/listings/page',{mine:'true',minimum:'2'})).body.items).toEqual([]);
-    expect((await get('/listings/page',{mine:'true',search:'%'})).body.items).toEqual([]);
-    expect((await get('/listings/page',{sort:'price'})).status).toBe(400);
-    expect((await get('/listings/page',{mine:'true',currency:'USD',sort:'price',cursor:first.body.nextCursor})).status).toBe(400);
-    const largest=await get('/listings/page',{mine:'true',sort:'quantity',limit:'2'});
+    const filterSeller=await actor();
+    await stock(filterSeller,4,'Filter and ordering stock');
+    const listingRequest=(parameters:Record<string,string>)=>get('/listings/page',parameters,filterSeller);
+    const first=await listingRequest({mine:'true',limit:'1',sort:'price',currency:'EUR'});expect(first.status).toBe(200);
+    const next=await listingRequest({mine:'true',limit:'1',sort:'price',currency:'EUR',cursor:first.body.nextCursor});expect(next.status).toBe(200);expect(next.body.items[0].id).not.toBe(first.body.items[0].id);
+    expect(await pageItems('/listings/page',{mine:'true',commodity:'raw peanut nuts',origin:'Tema',minimum:'1',limit:'2'},filterSeller)).toHaveLength(2);
+    expect((await listingRequest({mine:'true',commodity:'cocoa'})).body.items).toEqual([]);
+    expect((await listingRequest({mine:'true',minimum:'2'})).body.items).toEqual([]);
+    expect((await listingRequest({mine:'true',search:'%'})).body.items).toEqual([]);
+    expect((await listingRequest({sort:'price'})).status).toBe(400);
+    expect((await listingRequest({mine:'true',currency:'USD',sort:'price',cursor:first.body.nextCursor})).status).toBe(400);
+    const largest=await listingRequest({mine:'true',sort:'quantity',limit:'2'});
     expect(largest.status,`Quantity page: HTTP ${largest.status}; code=${String(largest.body.code||'none')}`).toBe(200);
-    const more=await get('/listings/page',{mine:'true',sort:'quantity',limit:'2',cursor:largest.body.nextCursor});
+    const more=await listingRequest({mine:'true',sort:'quantity',limit:'2',cursor:largest.body.nextCursor});
     expect(more.status,`Quantity cursor page: HTTP ${more.status}; code=${String(more.body.code||'none')}`).toBe(200);
     await withCatalogRead(async execute=>{
       let inspected=false;
-      const input=parsePage({sort:'quantity',limit:'2'},[seller.org],[],['quantity']);
+      const input=parsePage({sort:'quantity',limit:'2'},[filterSeller.org],[],['quantity']);
       const page=await listingPage(async(sql,parameters)=>{
         if(sql.includes('candidates AS MATERIALIZED')){
           const explained=await execute(`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${sql}`,parameters);
@@ -163,7 +166,7 @@ describe('inventory/marketplace pages and aggregate totals',()=>{
           expect(Number(plan['Actual Rows'])).toBeLessThanOrEqual(3);inspected=true;
         }
         return execute(sql,parameters);
-      },seller.org,input,{mine:true,commodity:'',origin:'',minimum:'0',organic:false,id:'',currency:''});
+      },filterSeller.org,input,{mine:true,commodity:'',origin:'',minimum:'0',organic:false,id:'',currency:''});
       expect(inspected).toBe(true);expect(page.items).toHaveLength(2);
     });
     const ids=[...largest.body.items,...more.body.items].map((l:{id:string})=>l.id);

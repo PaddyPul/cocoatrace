@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { recordTradeAudit, TradeActor } from '../trading/transaction';
 
-export function certificateExpiry(validTo: string | Date): Date {
+export function certificateExpiry(validTo: string): Date {
   const date = new Date(validTo);
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCDate(date.getUTCDate() + 1);

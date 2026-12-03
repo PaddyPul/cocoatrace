@@ -49,14 +49,14 @@ async function fixture(harvestOffset: number) {
   ).rows[0].id;
   const batch = (
     await query(
-      "INSERT INTO harvest_batches(farm_id,crop,harvest_date,quantity_kg,current_holder_id) VALUES($1,'cocoa',CURRENT_DATE+$2::int,10,$3) RETURNING id",
+      "INSERT INTO harvest_batches(farm_id,crop,harvest_date,quantity_kg,current_holder_id) VALUES($1,'cocoa',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date+$2::int,10,$3) RETURNING id",
       [farm, harvestOffset, farmer],
     )
   ).rows[0].id;
   // The current day is the inclusive final validity date; both boundaries are non-future harvests.
   const certificate = (
     await query(
-      "INSERT INTO organic_certificates(certifier_organization_id,farmer_organization_id,farm_id,standard,crop_scope,valid_from,valid_to,issuing_authority,accreditation_reference) VALUES($1,$2,$3,'EU_ORGANIC',ARRAY['cocoa'],CURRENT_DATE-2,CURRENT_DATE,'Independent authority',$4) RETURNING id",
+      "INSERT INTO organic_certificates(certifier_organization_id,farmer_organization_id,farm_id,standard,crop_scope,valid_from,valid_to,issuing_authority,accreditation_reference) VALUES($1,$2,$3,'EU_ORGANIC',ARRAY['cocoa'],(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date-2,(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date,'Independent authority',$4) RETURNING id",
       [certifier, farmer, farm, `VALID-${crypto.randomUUID()}`],
     )
   ).rows[0].id;

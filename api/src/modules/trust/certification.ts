@@ -26,7 +26,7 @@ export async function issueCertificateRecord(actor: TradeActor, input: Certifica
     [actor.organizationId,input.farmerOrganizationId,input.farmId,input.standard,input.cropScope,
       input.validFrom,input.validTo,input.issuingAuthority,input.accreditationReference])).rows[0];
     await recordClaimReview(client,actor,{entityType:'certificate',entityId:certificate.id,
-      sourceReference:certificate.id,reviewMethod:'certificate_issuance',expiresAt:certificateExpiry(certificate.valid_to),
+      sourceReference:certificate.id,reviewMethod:'certificate_issuance',expiresAt:certificateExpiry(input.validTo),
       snapshot:{farmId:input.farmId,standard:input.standard,cropScope:input.cropScope}});
     await recordTradeAudit(client,actor,'certificate.issue','organic_certificate',certificate.id);
     return certificate;
@@ -35,18 +35,19 @@ export async function issueCertificateRecord(actor: TradeActor, input: Certifica
 
 export async function attestBatchRecord(actor: TradeActor, batchId: string, input: {certificateId:string;notes?:string}) {
   return inTransaction(async client => {
-    const batch = (await client.query('SELECT * FROM harvest_batches WHERE id=$1 FOR UPDATE',[batchId])).rows[0];
+    const batch = (await client.query('SELECT *,harvest_date::text AS harvest_day FROM harvest_batches WHERE id=$1 FOR UPDATE',[batchId])).rows[0];
     if (!batch) throw new NotFoundError('Batch');
     if (batch.attestation_id) throw new ConflictError('Batch already attested');
     if (batch.source_mode === 'direct_inventory' || !batch.farm_id) throw new ValidationError('Conventional direct inventory cannot be attested as farm organic supply');
-    const cert = (await client.query("SELECT * FROM organic_certificates WHERE id=$1 AND status='active' FOR SHARE",[input.certificateId])).rows[0];
+    const cert = (await client.query("SELECT *,valid_from::text AS scope_valid_from,valid_to::text AS scope_valid_to FROM organic_certificates WHERE id=$1 AND status='active' FOR SHARE",[input.certificateId])).rows[0];
     if (!cert) throw new ValidationError('Certificate not found or not active');
     if (cert.certifier_organization_id !== actor.organizationId) throw new ForbiddenError('Certificate not issued by your organization');
     if (cert.farm_id !== batch.farm_id) throw new ValidationError('Certificate does not cover this farm');
     const farm = (await client.query('SELECT farmer_organization_id FROM farms WHERE id=$1 FOR SHARE',[batch.farm_id])).rows[0];
     if (!farm || cert.farmer_organization_id !== farm.farmer_organization_id) throw new ValidationError('Certificate farmer organization does not match the farm owner');
     if (!Array.isArray(cert.crop_scope) || !cert.crop_scope.some((crop: string) => crop.trim().toLowerCase() === String(batch.crop).trim().toLowerCase())) throw new ValidationError('Certificate does not cover this crop');
-    const from = new Date(cert.valid_from), expiry = certificateExpiry(cert.valid_to), harvest = new Date(batch.harvest_date), now = new Date();
+    // Keep PostgreSQL DATE values as calendar days until applying the UTC validity window.
+    const from = new Date(cert.scope_valid_from), expiry = certificateExpiry(cert.scope_valid_to), harvest = new Date(batch.harvest_day), now = new Date();
     if (![from,expiry,harvest].every(date => Number.isFinite(date.getTime())) || harvest < from || harvest >= expiry) throw new ValidationError('Harvest date outside certificate validity window');
     if (now < from || now >= expiry) throw new ValidationError('Certificate is not currently valid');
     const issuer = (await client.query('SELECT type,verification_status FROM organizations WHERE id=$1 FOR SHARE',[actor.organizationId])).rows[0];
@@ -71,7 +72,7 @@ export async function changeCertificateStatusRecord(actor: TradeActor, certifica
     if (!cert) throw new NotFoundError('Certificate');
     if (action === 'suspend' && cert.status !== 'active') throw new ConflictError('Only active certificates can be suspended');
     if (action === 'reinstate' && cert.status !== 'suspended') throw new ConflictError('Only suspended certificates can be reinstated; revoked certificates require a new issuance');
-    if (action === 'reinstate' && (new Date() < new Date(cert.valid_from) || new Date() >= certificateExpiry(cert.valid_to))) throw new ConflictError('Certificate must be currently valid to reinstate');
+    if (action === 'reinstate' && (new Date() < new Date(cert.scope_valid_from) || new Date() >= certificateExpiry(cert.scope_valid_to))) throw new ConflictError('Certificate must be currently valid to reinstate');
     const issuer = (await client.query('SELECT type,verification_status FROM organizations WHERE id=$1 FOR SHARE',[actor.organizationId])).rows[0];
     if (!issuer || issuer.type !== 'certifier' || issuer.verification_status !== 'verified') throw new ForbiddenError('Certificate actions require an approved issuing certifier');
     if (action === 'reinstate') {
@@ -85,7 +86,7 @@ export async function changeCertificateStatusRecord(actor: TradeActor, certifica
     const updated = (await client.query('UPDATE organic_certificates SET status=$1 WHERE id=$2 RETURNING *',[states[action],certificateId])).rows[0];
     if (action === 'reinstate') {
       await recordClaimReview(client,actor,{entityType:'certificate',entityId:certificateId,sourceReference:certificateId,
-        reviewMethod:'certificate_reinstatement',expiresAt:certificateExpiry(cert.valid_to),snapshot:{previousStatus:cert.status,reason:reason || null}});
+        reviewMethod:'certificate_reinstatement',expiresAt:certificateExpiry(cert.scope_valid_to),snapshot:{previousStatus:cert.status,reason:reason || null}});
     } else {
       await client.query("UPDATE trust_claim_reviews SET status='revoked' WHERE entity_type='certificate' AND entity_id=$1 AND claim_key='organic' AND status='reviewed'",[certificateId]);
     }
