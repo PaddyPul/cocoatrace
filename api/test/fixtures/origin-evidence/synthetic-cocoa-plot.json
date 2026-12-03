@@ -1,0 +1,13 @@
+{
+  "id": "COCOA-P1",
+  "producer": "Synthetic cocoa grower",
+  "country": "GH",
+  "hectares": 2,
+  "geometry": {
+    "type": "Point",
+    "coordinates": [-1.543218, 6.453218]
+  },
+  "locationEvidence": "Synthetic plot record",
+  "landUseEvidence": "Synthetic land-use record",
+  "legalityEvidence": "Synthetic production record"
+}

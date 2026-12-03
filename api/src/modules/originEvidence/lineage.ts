@@ -86,12 +86,21 @@ export async function recordActivity(
       JOIN material_lots ml ON ml.id=ol.lot_id WHERE ol.seller_id=$1 AND ol.external_id=$2`,
     [sellerId, activity.lotId],
   );
+  const activityCode =
+    activity.kind === 'process' ? (activity.productCode ?? productCode) : productCode;
   const physicalRecord = activity.kind === 'receipt' ? { ...activity, plotId: null } : activity;
   const plotId = activity.kind === 'receipt' ? activity.plotId : null;
   if (current) {
     if (
-      !equalOriginRecords(current.activity, physicalRecord) ||
-      (activity.kind === 'process' && current.product_name !== `Origin evidence ${productCode}`)
+      !equalOriginRecords(
+        current.activity,
+        activity.kind === 'process' &&
+          current.activity.kind === 'process' &&
+          !current.activity.productCode
+          ? { ...physicalRecord, productCode: undefined }
+          : physicalRecord,
+      ) ||
+      (activity.kind === 'process' && current.product_name !== `Origin evidence ${activityCode}`)
     )
       throw new ConflictError(
         `Lot ${activity.lotId} already has different physical records. Use the original event data.`,
@@ -124,7 +133,7 @@ export async function recordActivity(
   } = await client.query<{ id: string }>(
     `INSERT INTO material_lots(lot_code,lot_type,product_name,quantity_kg,owner_organization_id,produced_at)
       VALUES('ORIGIN-'||$4||'-'||gen_random_uuid(),'production',$1,$2,$3,NOW()) RETURNING id`,
-    [`Origin evidence ${productCode}`, activity.grams / 1000, sellerId, activity.lotId],
+    [`Origin evidence ${activityCode}`, activity.grams / 1000, sellerId, activity.lotId],
   );
   await client.query(
     'INSERT INTO origin_lots(seller_id,external_id,lot_id,activity,plot_id,receipt_reference) VALUES($1,$2,$3,$4,$5,$6)',

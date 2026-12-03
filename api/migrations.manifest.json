@@ -232,6 +232,10 @@
     {
       "path": "api/src/migrations/056_shared_origin_lineage.ts",
       "sha256": "ce689f959241f3639b1c6104e74e6f89acd8c0c3f4c75326906db20b4c81e9dc"
+    },
+    {
+      "path": "api/src/migrations/057_finished_product_production.ts",
+      "sha256": "95b4746e0d7a6ee0defbc864a3e0a61aa77060772dde396713071037ca60f21d"
     }
   ]
 }

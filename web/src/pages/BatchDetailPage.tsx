@@ -1,3 +1,4 @@
+import { FinishedRelease } from '../components/production/FinishedProducts';
 import { incoterms } from '../domains/marketplace/incoterms';
 import { ApiError } from '../api/errors';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
@@ -307,6 +308,11 @@ export default function BatchDetailPage() {
         >
           Add supporting evidence
         </button>
+      )}
+      {id && canDo('batch.create') && (
+        <div className="mb-4">
+          <FinishedRelease key={id} batchId={id} canRelease={canDo('listing.create')} />
+        </div>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-5">

@@ -18,7 +18,16 @@ type Plot = {
   landUseEvidence?: string;
   legalityEvidence?: string;
 };
-type OriginDraft = { plots: Plot[] };
+type OriginDraft = {
+  plots: Plot[];
+  finishedProduct?: {
+    name: string;
+    version: string;
+    ingredients: string[];
+    allergens: string[];
+    packing: { labelVersion: string; packSize: string };
+  };
+};
 const evidenceFields = [
   ['locationEvidence', 'Location evidence reference'],
   ['landUseEvidence', 'Land-use evidence reference'],
@@ -46,7 +55,7 @@ type Workspace = {
   history: Revision[];
   current:
     | (Revision & {
-        evidence: { plots: Plot[] };
+        evidence: OriginDraft;
         evidenceSha256: string;
         geolocation: unknown;
         assessment: { shipmentGrams: number; plotIds: string[]; blockers: string[] };
@@ -146,6 +155,32 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
             {current.assessment.shipmentGrams / 1000} kg allocated ·{' '}
             {current.assessment.plotIds.length} identified plots
           </p>
+          {current.evidence.finishedProduct && (
+            <dl className="space-y-1">
+              <div>
+                <dt className="font-semibold">Finished product</dt>
+                <dd>
+                  {current.evidence.finishedProduct.name} · Recipe{' '}
+                  {current.evidence.finishedProduct.version}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Ingredients</dt>
+                <dd>{current.evidence.finishedProduct.ingredients.join(', ')}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Declared allergens</dt>
+                <dd>{current.evidence.finishedProduct.allergens.join(', ') || 'None declared'}</dd>
+              </div>
+              <div>
+                <dt className="font-semibold">Released label</dt>
+                <dd>
+                  {current.evidence.finishedProduct.packing.labelVersion} ·{' '}
+                  {current.evidence.finishedProduct.packing.packSize}
+                </dd>
+              </div>
+            </dl>
+          )}
           {current.assessment.blockers.length > 0 && (
             <ul className="list-disc pl-5">
               {current.assessment.blockers.map((item) => (

@@ -2164,7 +2164,45 @@
     },
     {
       "method": "GET",
+      "path": "/production/finished/:id",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
       "path": "/production/inputs",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/production/specifications",
       "source": "api/src/modules/production/routes.ts",
       "guards": [
         {
@@ -4418,6 +4456,75 @@
     {
       "method": "POST",
       "path": "/production/events",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "holding.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/finished/:id/release",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "listing.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/specifications",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/supplier-intakes",
       "source": "api/src/modules/production/routes.ts",
       "guards": [
         {

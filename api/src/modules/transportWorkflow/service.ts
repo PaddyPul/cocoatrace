@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import { assertOriginLotsNotRecalled, recordOriginDispatch } from '../originEvidence/lineage';
 import { originEvidenceAllowsDispatch } from '../originEvidence/workflow';
 import { assertFeeDispatch } from '../feeEnforcement/service';
@@ -138,7 +139,10 @@ export async function recordMilestone(
       }
       await assertOriginLotsNotRecalled(client, id);
       const holding = await repository.findHolding(client, [s.holding_id]);
-      if (holding.rows[0]) await assertBatchNotRecalled(client, holding.rows[0].batch_id);
+      if (holding.rows[0]) {
+        await assertBatchNotRecalled(client, holding.rows[0].batch_id);
+        await assertFinishedBatchReleased(client, holding.rows[0].batch_id);
+      }
     }
     let exception = false;
     let exceptionReason: string | null = null;

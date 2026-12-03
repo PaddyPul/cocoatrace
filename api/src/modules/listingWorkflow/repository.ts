@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import type { PoolClient } from 'pg';
 import { query } from '../../db';
 import { inDatabaseTransaction } from '../../services/databaseTransaction';
@@ -51,7 +52,10 @@ function transactionRepository(client: PoolClient): ListingTransaction {
         )
       ).rows[0];
     },
-    assertNotRecalled: (id) => assertBatchNotRecalled(client, id),
+    assertNotRecalled: async (id) => {
+      await assertBatchNotRecalled(client, id);
+      await assertFinishedBatchReleased(client, id);
+    },
     async publishedQuantity(id, excludingId) {
       const result =
         excludingId === undefined

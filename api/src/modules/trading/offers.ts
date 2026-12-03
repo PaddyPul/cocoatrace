@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import { assertNoOverdueFees } from '../feeEnforcement/service';
 import { assertListingCurrent } from '../listingLifecycle/policy';
 import { requireTradeCurrency, requireSameCurrency, tradeTotal, tradeMinorUnits } from '../../services/tradeMoney';
@@ -44,6 +45,7 @@ export async function acceptTradeOffer(actor: TradeActor, offerId: string, quote
     const { offer, holding } = await lockOfferInventory(client, offerId);
     requireSeller(actor, offer, holding);
     await assertBatchNotRecalled(client, holding.batch_id);
+    await assertFinishedBatchReleased(client, holding.batch_id);
     if (offer.status !== 'pending') throw new ConflictError('Offer is no longer pending');
     requireTradeCurrency(offer.currency);
     requireSameCurrency(offer.currency, offer.listing_currency);
@@ -132,6 +134,7 @@ export async function createTradeOffer(actor: TradeActor, listingId: string, inp
       throw new ConflictError('Supply is no longer available');
     }
     await assertBatchNotRecalled(client, holding.batch_id);
+    await assertFinishedBatchReleased(client, holding.batch_id);
     assertListingCurrent(listing.expires_at, listing.listing_expired);
     requireTradeCurrency(input.currency);
     requireSameCurrency(input.currency, listing.currency);

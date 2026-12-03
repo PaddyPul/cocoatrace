@@ -214,6 +214,7 @@ export async function submitOriginEvidence(req: Request, res: Response, next: Ne
       if (prepared) {
         if (
           prepared.productCode !== evidence.productCode ||
+          !equalOriginRecords(prepared.finishedProduct, evidence.finishedProduct) ||
           prepared.productionPeriod !== evidence.productionPeriod ||
           !equalOriginRecords(prepared.activities, evidence.activities) ||
           !equalOriginRecords(prepared.allocations, evidence.allocations) ||
@@ -226,6 +227,13 @@ export async function submitOriginEvidence(req: Request, res: Response, next: Ne
             'Shipment movements and quantities must match recorded production.',
           );
       } else {
+        if (
+          evidence.finishedProduct ||
+          evidence.activities.some((event) => event.kind === 'receipt' && event.supplierIntake)
+        )
+          throw new ConflictError(
+            'Finished product and supplier intake evidence must come from recorded production.',
+          );
         const { rowCount } = await client.query(
           `SELECT 1 FROM origin_lots origin JOIN material_lots ml ON ml.id=origin.lot_id
            WHERE origin.seller_id=$1 AND origin.external_id=ANY($2) AND ml.batch_id IS NOT NULL LIMIT 1`,

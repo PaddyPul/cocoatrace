@@ -1,3 +1,4 @@
+import { FinishedSetup, type SpecChoice } from './FinishedProducts';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/http';
 
@@ -11,6 +12,8 @@ const types = [
 const grams = (kg: string) => (/^\d+(\.\d{1,3})?$/.test(kg) ? Math.round(Number(kg) * 1000) : NaN);
 
 export default function ProductionForm({ onCreated }: { onCreated: (batchId: string) => void }) {
+  const [specs, setSpecs] = useState<SpecChoice[]>([]);
+  const [finishedSpecId, setFinishedSpecId] = useState('');
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ search: '', attempt: 0 });
   const [stock, setStock] = useState<Holding[]>([]);
@@ -27,6 +30,13 @@ export default function ProductionForm({ onCreated }: { onCreated: (batchId: str
   useEffect(() => {
     let active = true;
     setLoading(true);
+    api<SpecChoice[]>('GET', '/production/specifications')
+      .then((result) => {
+        if (active) setSpecs(result);
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message);
+      });
     api<{ items: Holding[]; hasMore: boolean }>(
       'GET',
       `/production/inputs?${new URLSearchParams({ search: filters.search })}`,
@@ -69,6 +79,7 @@ export default function ProductionForm({ onCreated }: { onCreated: (batchId: str
     try {
       const result = await api<{ batchId: string }>('POST', '/production/events', {
         reference,
+        finishedSpecId: finishedSpecId || undefined,
         productCode: code,
         eventType,
         outputGrams: grams(output),
@@ -87,6 +98,30 @@ export default function ProductionForm({ onCreated }: { onCreated: (batchId: str
       <p>
         Select available harvest or processed stock. Each harvest input must be linked to one plot.
       </p>
+      <FinishedSetup onSaved={() => setFilters({ ...filters, attempt: filters.attempt + 1 })} />
+      <label className="block">
+        Finished product specification
+        <select
+          className="form-select"
+          value={finishedSpecId}
+          disabled={busy}
+          onChange={(event) => {
+            setFinishedSpecId(event.target.value);
+            const spec = specs.find((item) => item.id === event.target.value);
+            if (spec) {
+              setCode(spec.specification.productCode);
+              setEventType('blend');
+            }
+          }}
+        >
+          <option value="">Same-commodity production</option>
+          {specs.map(({ id, specification }) => (
+            <option key={id} value={id}>
+              {specification.name} · {specification.version}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="block">
         Find available inputs
         <input

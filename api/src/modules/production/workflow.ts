@@ -13,9 +13,16 @@ import {
   type OriginActivity,
   type OriginPlot,
 } from '../originEvidence/lineage';
+import {
+  assertFinishedBatchReleased,
+  ownedFinishedSpec,
+  verifyActualIngredients,
+  type FinishedSpec,
+} from './finishedProducts';
 import type { OriginEvidence } from '../originEvidence/model';
 
 export const productionInput = z.object({
+  finishedSpecId: z.string().uuid().optional(),
   reference: z.string().trim().min(1).max(100),
   productCode: z.string().regex(/^\d{4}(?:\d{2})?(?:\d{2})?$/),
   eventType: z.enum(['blend', 'process', 'package', 'repack']),
@@ -40,6 +47,8 @@ type Holding = {
   crop: string;
   lot_id: string;
   external_id: string | null;
+  recorded_activity: OriginActivity | null;
+  component_spec: FinishedSpec | null;
   product_name: string;
   batch_kg: string;
   harvest_date: string;
@@ -56,17 +65,19 @@ type Holding = {
 };
 
 const stockFields = `h.id,h.batch_id,h.quantity_kg,h.warehouse_location,b.crop,
-  ml.id AS lot_id,ml.product_name,origin.external_id,b.quantity_kg AS batch_kg,
+  ml.id AS lot_id,ml.product_name,origin.external_id,origin.activity AS recorded_activity,spec.specification AS component_spec,b.quantity_kg AS batch_kg,
   b.harvest_date::text,b.plot_ids,plot.id AS plot_id,plot.plot_code,f.name AS farm_name,f.country,
   plot.area_hectares AS hectares,plot.gps_lat AS lat,plot.gps_lng AS lng,b.source_name,b.source_country
 `;
 const stockScope = `FROM batch_holdings h JOIN harvest_batches b ON b.id=h.batch_id
   JOIN material_lots ml ON ml.batch_id=b.id
   LEFT JOIN origin_lots origin ON origin.lot_id=ml.id AND origin.seller_id=h.holder_organization_id
+  LEFT JOIN finished_batch_releases release ON release.batch_id=b.id
+  LEFT JOIN finished_product_specs spec ON spec.id=release.spec_id
   LEFT JOIN farms f ON f.id=b.farm_id
   LEFT JOIN farm_plots plot ON plot.id=b.plot_ids[1] AND plot.farm_id=f.id
   WHERE h.holder_organization_id=$1 AND h.status='available'
-    AND ml.owner_organization_id=$1
+    AND ml.owner_organization_id=$1 AND (release.batch_id IS NULL OR release.released_at IS NOT NULL)
     AND (origin.lot_id IS NOT NULL OR (cardinality(b.plot_ids)=1 AND plot.id IS NOT NULL))`;
 
 export async function productionStock(sellerId: string, search: string) {
@@ -95,6 +106,7 @@ export async function productionStock(sellerId: string, search: string) {
 
 async function reserveInput(client: PoolClient, holding: Holding, grams: number, sellerId: string) {
   await assertBatchNotRecalled(client, holding.batch_id);
+  await assertFinishedBatchReleased(client, holding.batch_id);
   await lockHoldingListings(client, holding.id);
   const {
     rows: [{ listed }],
@@ -190,7 +202,43 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
     );
     if (rows.length !== requested.size) throw new NotFoundError('Available production input');
     const [first] = rows;
+    const spec = data.finishedSpecId
+      ? await ownedFinishedSpec(client, sellerId, data.finishedSpecId)
+      : null;
+    if (spec) {
+      if (!['blend', 'process'].includes(data.eventType) || spec.productCode !== data.productCode)
+        throw new ConflictError('Use a transformation and the finished product classification.');
+      verifyActualIngredients(
+        spec,
+        rows.map((row) => {
+          const intake =
+            row.recorded_activity?.kind === 'receipt'
+              ? row.recorded_activity.supplierIntake
+              : undefined;
+          if (intake)
+            return {
+              name: intake.ingredient,
+              allergens: intake.allergens,
+              grams: requested.get(row.id)!,
+            };
+          if (row.component_spec)
+            return {
+              name: row.component_spec.name,
+              allergens: row.component_spec.allergens,
+              grams: requested.get(row.id)!,
+            };
+          throw new ConflictError(
+            'Record ingredient and allergen declarations at supplier intake before using this stock in a finished product.',
+          );
+        }),
+      );
+    }
+    if (!spec && rows.some((row) => row.component_spec))
+      throw new ConflictError(
+        'Use a finished product specification when transforming released finished products.',
+      );
     if (
+      !spec &&
       rows.some(
         (row) =>
           row.crop !== first.crop ||
@@ -220,6 +268,7 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
       kind: 'process',
       lotId: outputId,
       reference: data.reference,
+      ...(spec ? { productCode: spec.productCode } : {}),
       eventType: data.eventType,
       inputs: [...inputs].map(([lotId, grams]) => ({ lotId, grams })),
       grams: data.outputGrams,
@@ -234,7 +283,7 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
        VALUES($1,$2,CURRENT_DATE,$3,$4,'direct_inventory',$5,$6) RETURNING id`,
       [
         outputId,
-        first.crop,
+        spec?.name ?? first.crop,
         data.outputGrams / 1000,
         sellerId,
         data.reference,
@@ -250,6 +299,11 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
       'INSERT INTO batch_holdings(batch_id,holder_organization_id,quantity_kg) VALUES($1,$2,$3)',
       [batch.id, sellerId, data.outputGrams / 1000],
     );
+    if (spec)
+      await client.query('INSERT INTO finished_batch_releases(batch_id,spec_id) VALUES($1,$2)', [
+        batch.id,
+        data.finishedSpecId,
+      ]);
     await recordTradeAudit(client, actor, 'production.record', 'harvest_batch', batch.id, {
       method: data.eventType,
       reference: data.reference,
@@ -273,11 +327,15 @@ export async function shipmentProductionEvidence(
     external_id: string;
     product_name: string;
     quantity_kg: string;
+    specification: FinishedSpec | null;
+    packing: NonNullable<OriginEvidence['finishedProduct']>['packing'] | null;
   }>(
-    `SELECT origin.lot_id,origin.external_id,ml.product_name,c.quantity_kg
+    `SELECT origin.lot_id,origin.external_id,ml.product_name,c.quantity_kg,spec.specification,r.packing
      FROM shipments sh JOIN sales_contracts c ON c.id=sh.contract_id
      JOIN batch_holdings h ON h.id=c.holding_id JOIN material_lots ml ON ml.batch_id=h.batch_id
      JOIN origin_lots origin ON origin.lot_id=ml.id
+     LEFT JOIN finished_batch_releases r ON r.batch_id=h.batch_id
+     LEFT JOIN finished_product_specs spec ON spec.id=r.spec_id
      WHERE sh.id=$1 AND origin.seller_id=$2 AND origin.activity->>'kind'='process'`,
     [shipmentId, sellerId],
   );
@@ -289,6 +347,7 @@ export async function shipmentProductionEvidence(
     plot: OriginPlot | null;
     produced: string;
     depth: number;
+    product_name: string;
   }>(
     `WITH RECURSIVE lineage(id,depth) AS (
        SELECT $1::uuid,0
@@ -296,7 +355,7 @@ export async function shipmentProductionEvidence(
        SELECT e.source_lot_id,l.depth+1 FROM lineage l JOIN lot_genealogy_edges e ON e.destination_lot_id=l.id
        WHERE l.depth<=$3
      ), deepest AS (SELECT id,max(depth) AS depth FROM lineage GROUP BY id)
-     SELECT origin.activity,origin.plot_id,plot.evidence AS plot,ml.produced_at::date::text AS produced,l.depth
+     SELECT origin.activity,origin.plot_id,plot.evidence AS plot,ml.produced_at::date::text AS produced,l.depth,ml.product_name
      FROM deepest l JOIN origin_lots origin ON origin.lot_id=l.id AND origin.seller_id=$2
      JOIN material_lots ml ON ml.id=l.id
      LEFT JOIN origin_plots plot ON plot.seller_id=origin.seller_id AND plot.external_id=origin.plot_id
@@ -307,7 +366,11 @@ export async function shipmentProductionEvidence(
   checkTraceSize(rows[0]?.depth ?? 0, TRACE_LIMITS.depth, 'DEPTH_LIMIT');
   const activities = rows.map(
     (row): OriginActivity =>
-      row.activity.kind === 'receipt' ? { ...row.activity, plotId: row.plot_id } : row.activity,
+      row.activity.kind === 'receipt'
+        ? { ...row.activity, plotId: row.plot_id }
+        : row.activity.productCode || row.product_name === root.product_name
+          ? row.activity
+          : { ...row.activity, productCode: row.product_name.replace('Origin evidence ', '') },
   );
   const dates = rows
     .filter((row) => row.activity.kind === 'receipt')
@@ -322,6 +385,20 @@ export async function shipmentProductionEvidence(
       ).values(),
     ],
     activities,
+    ...(root.specification && root.packing
+      ? {
+          finishedProduct: {
+            productRef: root.specification.productRef,
+            version: root.specification.version,
+            name: root.specification.name,
+            market: root.specification.market,
+            productCode: root.specification.productCode,
+            ingredients: root.specification.ingredients,
+            allergens: root.specification.allergens,
+            packing: root.packing,
+          },
+        }
+      : {}),
     allocations: [{ lotId: root.external_id, grams: Math.round(Number(root.quantity_kg) * 1000) }],
   };
   return result;

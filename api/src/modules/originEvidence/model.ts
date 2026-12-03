@@ -13,7 +13,7 @@ const geometry = z.discriminatedUnion('type', [
     coordinates: z.array(z.array(position).min(4).max(1000)).min(1).max(20),
   }),
 ]);
-const source = z.object({
+export const originPlotSchema = z.object({
   id: identifier,
   producer: label,
   plotCode: label.optional(),
@@ -31,6 +31,17 @@ const activity = z.discriminatedUnion('kind', [
     lotId: identifier,
     reference: label,
     plotId: identifier.nullable(),
+    supplierIntake: z
+      .object({
+        ingredient: identifier,
+        supplier: identifier,
+        supplierLot: identifier,
+        country: z.string().regex(/^[A-Z]{2}$/),
+        evidenceReference: identifier,
+        allergens: z.array(identifier).max(30),
+        plotEvidenceRequired: z.boolean(),
+      })
+      .optional(),
     grams,
   }),
   z.object({
@@ -40,6 +51,10 @@ const activity = z.discriminatedUnion('kind', [
     inputs: z.array(input).min(1).max(100),
     grams,
     lossGrams: grams.or(z.literal(0)),
+    productCode: z
+      .string()
+      .regex(/^\d{4}(?:\d{2})?(?:\d{2})?$/)
+      .optional(),
     eventType: z.enum(['blend', 'process', 'package', 'repack']).optional(),
   }),
 ]);
@@ -47,8 +62,29 @@ const activity = z.discriminatedUnion('kind', [
 export const evidenceSchema = z.object({
   productCode: z.string().regex(/^\d{4}(?:\d{2})?(?:\d{2})?$/),
   productionPeriod: label,
-  plots: z.array(source).max(1000),
+  plots: z.array(originPlotSchema).max(1000),
   activities: z.array(activity).min(1).max(3000),
+  finishedProduct: z
+    .object({
+      productRef: identifier,
+      version: identifier,
+      name: identifier,
+      market: identifier,
+      productCode: identifier,
+      ingredients: z.array(identifier),
+      allergens: z.array(identifier),
+      packing: z.object({
+        labelVersion: identifier,
+        labelProductRef: identifier,
+        packageReference: identifier,
+        packSize: identifier,
+        bestBefore: z.string().optional(),
+        ingredients: z.array(identifier),
+        allergens: z.array(identifier),
+        note: z.string().optional(),
+      }),
+    })
+    .optional(),
   allocations: z.array(input).min(1).max(100),
 });
 export type OriginEvidence = z.infer<typeof evidenceSchema>;
@@ -77,7 +113,13 @@ export function assessOriginEvidence(evidence: OriginEvidence, expectedGrams?: n
     if (event.kind === 'receipt') {
       if (event.plotId && !plots.has(event.plotId))
         throw new ValidationError(`Unknown plot: ${event.plotId}`);
-      lots.set(event.lotId, { remaining: event.grams, ancestors: [event.plotId] });
+      lots.set(event.lotId, {
+        remaining: event.grams,
+        ancestors:
+          event.plotId || event.supplierIntake?.plotEvidenceRequired !== false
+            ? [event.plotId]
+            : [],
+      });
     } else {
       const { total, ancestors } = consume(event.inputs);
       if (total !== event.grams + event.lossGrams)

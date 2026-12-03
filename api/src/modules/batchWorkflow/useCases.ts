@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import type { AuditActor } from '../../services/auditWriter';
 import { recordAudit } from '../../services/auditWriter';
 import { ensureSourceMaterialLot } from '../../services/materialLot';
@@ -35,6 +36,7 @@ export async function publishBatchInventory(
     const batch = await repository.ownedBatch(batchId, actor.organizationId);
     if (!batch) throw new BatchWorkflowError(404, 'Batch not found or not yours');
     await assertBatchNotRecalled(client, batchId);
+    await assertFinishedBatchReleased(client, batchId);
     // Keep the holding -> listings lock order; allocation locks the source only when no holding exists.
     let holding = await repository.bestHolding(batchId, actor.organizationId);
     if (!holding) {

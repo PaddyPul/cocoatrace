@@ -41,6 +41,7 @@ vi.mock('./repository', () => ({
     createWarehouseHolding = mocks.createWarehouseHolding;
   },
 }));
+vi.mock('../production/finishedProducts', () => ({ assertFinishedBatchReleased: vi.fn() }));
 vi.mock('../recall/safety', () => ({
   lockRecallBoundary: mocks.lockRecall,
   assertBatchNotRecalled: mocks.recall,
