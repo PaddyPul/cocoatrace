@@ -1,6 +1,6 @@
 # Shipment origin evidence
 
-This release adds a private, opt-in origin-evidence workflow to BetterTrade's Deal Room. It is based on BetterTrade main commit `e930c511a3f0e7ed75e75845f495be520c2cea15`.
+BetterTrade’s Deal Room supports private shipment origin evidence. For the current shared ledger and two-shipment workflow, see [Local tracing rehearsal](LOCAL_TRACING_REHEARSAL.md). It is based on BetterTrade main commit `e930c511a3f0e7ed75e75845f495be520c2cea15`.
 
 ## Apply and run locally
 
@@ -41,7 +41,7 @@ The movements file takes `productCode`, `productionPeriod`, `activities` and `al
 ## Operational boundaries
 
 - The first supplier submission opts the shipment into the origin-evidence dispatch gate. Buyer acceptance applies to a single revision. A later submission requires a new decision. The legacy shipment path has no origin requirement to infer.
-- Plots and movements are snapshots for a single shipment. The release does not reserve inventory across shipments, verify supplier assertions, merge evidence into the existing recall graph, or automate regulatory applicability or land-use screening. Establish physical allocations in the source inventory system and review each supporting file.
+- The shared ledger reserves the supplier’s registered origin lots across shipments and feeds dispatch into the recall graph. The evidence remains a shipment snapshot under buyer review. Check the physical allocation and supporting records before approval; regulatory applicability and land-use verification remain operator tasks.
 - Quantity validation expects the shipment to cover the contract quantity. The UI shows the latest 25 revision summaries. The API has its existing 100 KiB JSON request limit. This release targets single-shipment onboarding with existing customer data.
 - Evidence sharing is limited to the two shipment parties through existing permissions. Points and documents should be shared only under the agreement with those parties.
 - The JSON and GeoJSON exports support importer review and manual entry in TRACES. The importer can record the issued reference in the existing contract compliance field. Live TRACES filing, official lookup, Simplified Declaration workflows, production credentials and regulatory acceptance testing are outside this release. Check current EU requirements with the responsible operator before relying on the output for a live shipment.

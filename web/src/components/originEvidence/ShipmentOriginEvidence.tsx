@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { useAuthCtx } from '../auth/AuthProvider';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/http';
 
@@ -8,14 +10,29 @@ type Revision = {
   submitted_at: string;
 };
 
+type Plot = { id: string };
+type PlotImpact = {
+  plotId: string;
+  shipments: {
+    shipmentId: string;
+    contractId: string;
+    recipient: string;
+    quantityKg: string;
+    dispatched: boolean;
+  }[];
+  stock: { remaining: string; reserved: string };
+};
 type Workspace = {
   shipmentId: string;
   canSubmit: boolean;
   canReview: boolean;
+  canViewImpact: boolean;
+  stalePlots: string[];
+  sharedPlots: Plot[];
   history: Revision[];
   current:
     | (Revision & {
-        evidence: unknown;
+        evidence: { plots: Plot[] };
         evidenceSha256: string;
         geolocation: unknown;
         assessment: { shipmentGrams: number; plotIds: string[]; blockers: string[] };
@@ -35,6 +52,8 @@ function saveJson(filename: string, data: unknown) {
 }
 
 export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: string }) {
+  const { canDo } = useAuthCtx();
+  const [impact, setImpact] = useState<PlotImpact>();
   const path = `/shipments/${shipmentId}/origin-evidence`;
   const [data, setData] = useState<Workspace>();
   const [draft, setDraft] = useState('');
@@ -119,6 +138,71 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               ))}
             </ul>
           )}
+          {data.stalePlots.length > 0 && (
+            <p role="status">
+              Shared plot evidence changed for {data.stalePlots.join(', ')}. Dispatch requires an
+              updated revision and buyer review.
+            </p>
+          )}
+          {data.canViewImpact && current.assessment.plotIds.length > 0 && (
+            <div className="space-y-2">
+              <label className="block">
+                Trace a contributing plot
+                <select
+                  className="form-select"
+                  value={impact?.plotId || ''}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const plotId = event.target.value;
+                    setImpact(undefined);
+                    if (!plotId) return;
+                    void run(async () => {
+                      setImpact(
+                        await api<PlotImpact>(
+                          'GET',
+                          `/shipments/${shipmentId}/origin-impact?${new URLSearchParams({ plotId })}`,
+                        ),
+                      );
+                    });
+                  }}
+                >
+                  <option value="">Select a plot</option>
+                  {current.assessment.plotIds.map((plotId) => (
+                    <option key={plotId}>{plotId}</option>
+                  ))}
+                </select>
+              </label>
+              {impact && (
+                <>
+                  <p>
+                    {Number(impact.stock.remaining)} kg remaining in recorded lots, including{' '}
+                    {Number(impact.stock.reserved)} kg reserved.
+                  </p>
+                  <ul className="list-disc pl-5">
+                    {impact.shipments.map((shipment) => (
+                      <li key={shipment.shipmentId}>
+                        <Link
+                          className="underline"
+                          to={`/deal-room/${shipment.contractId}?tab=transport`}
+                        >
+                          {shipment.recipient} · {Number(shipment.quantityKg)} kg ·{' '}
+                          {shipment.dispatched ? 'Dispatched' : 'Reserved'}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {canDo('recall.manage') && (
+                    <Link
+                      className="btn"
+                      to={`/recalls?${new URLSearchParams({ originPlotId: impact.plotId })}`}
+                    >
+                      Open plot recall review
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {current.review_note && <p>Buyer review note · {current.review_note}</p>}
           <div className="flex flex-wrap gap-2">
             <button
@@ -158,7 +242,12 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               <div className="flex flex-wrap gap-2">
                 <button
                   className="btn"
-                  disabled={busy || !note.trim() || !!current.assessment.blockers.length}
+                  disabled={
+                    busy ||
+                    !note.trim() ||
+                    !!current.assessment.blockers.length ||
+                    !!data.stalePlots.length
+                  }
                   onClick={() => review('accepted')}
                 >
                   Accept evidence
@@ -204,6 +293,29 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               }}
             >
               Copy current revision into draft
+            </button>
+          )}
+          {current && data.stalePlots.length > 0 && (
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const shared = new Map(data.sharedPlots.map((plot) => [plot.id, plot]));
+                setDraft(
+                  JSON.stringify(
+                    {
+                      ...current.evidence,
+                      plots: current.evidence.plots.map((plot) => shared.get(plot.id) ?? plot),
+                    },
+                    null,
+                    2,
+                  ),
+                );
+                setDraftRevision(current.revision);
+              }}
+            >
+              Copy revision with current shared plots
             </button>
           )}
           <label className="block">

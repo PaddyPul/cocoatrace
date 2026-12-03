@@ -326,8 +326,18 @@ export function calculateTraceForward(graph: TraceGraph, seeds: Seed[]) {
   const leafLots = impactedLots.filter(
     (lot) => !(outgoing.get(lot.id) || []).some((edge) => impactedIds.has(edge.destinationLotId)),
   );
-  const impactedDistributions = graph.distributions
-    .filter((distribution) => impactedIds.has(distribution.lotId))
+  const listedDistributions = graph.distributions.filter((item) => impactedIds.has(item.lotId));
+  const legacyShipments = new Set(
+    listedDistributions
+      .filter((item) => item.shipmentId && item.distributionReference === `SHIP-${item.shipmentId}`)
+      .map((item) => item.shipmentId),
+  );
+  const impactedDistributions = listedDistributions
+    .filter(
+      (item) =>
+        !item.distributionReference.startsWith('ORIGIN-SHIP-') ||
+        !legacyShipments.has(item.shipmentId),
+    )
     .map((distribution) => ({ ...distribution, recallQuantityKg: round(distribution.quantityKg) }));
   const recipientMap = new Map<
     string,

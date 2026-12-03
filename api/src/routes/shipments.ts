@@ -19,4 +19,6 @@ router.get('/shipments/:id/origin-evidence', requireAuth, requirePermission('shi
 router.post('/shipments/:id/origin-evidence', requireAuth, requirePermission('shipment.update'), validate(resourceIdParamsSchema, 'params'), originEvidence.submitOriginEvidence);
 router.post('/shipments/:id/origin-evidence/review', requireAuth, requirePermission('shipment.update'), validate(resourceIdParamsSchema, 'params'), originEvidence.reviewOriginEvidence);
 
+router.get('/shipments/:id/origin-impact', requireAuth, requirePermission('batch.read'), validate(resourceIdParamsSchema, 'params'), originEvidence.getPlotImpact);
+
 export = router;

@@ -2,7 +2,7 @@ import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, GitBranch, PackagePlus, Plus, Sprout, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import RecallRegister from '../components/catalog/RecallRegister';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Layout from '../components/layout/Layout';
@@ -19,6 +19,8 @@ export default function RecallCenterPage() {
   const { toast } = useToast();
   const { canDo, user } = useAuthCtx();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const originPlotId = searchParams.get('originPlotId') || undefined;
   const canManageRecalls = canDo('recall.manage');
   const canInvestigate = canDo('batch.read');
   const [traceError, setTraceError] = useState('');
@@ -42,6 +44,7 @@ export default function RecallCenterPage() {
     instructions: string;
     severity: 'advisory' | 'warning' | 'critical';
     acknowledgementDeadlineHours: number;
+    originPlotId?: string;
     lots: { lotId: string; quantityKg: number | undefined }[];
   } | null>(null);
   const [title, setTitle] = useState('');
@@ -156,7 +159,7 @@ export default function RecallCenterPage() {
 
   const reviewActivation = () => {
     const quantity = recallQuantity ? Number(recallQuantity) : undefined;
-    if (!referenceCode || !title || !reason || !instructions || !recallLotId) {
+    if (!referenceCode || !title || !reason || !instructions || (!recallLotId && !originPlotId)) {
       setError('Reference, title, reason, instructions and a suspect lot are required.');
       return;
     }
@@ -180,7 +183,8 @@ export default function RecallCenterPage() {
       instructions,
       severity,
       acknowledgementDeadlineHours: Number(deadlineHours),
-      lots: [{ lotId: recallLotId, quantityKg: quantity }],
+      originPlotId,
+      lots: originPlotId ? [] : [{ lotId: recallLotId, quantityKg: quantity }],
     });
   };
   const create = async () => {
@@ -218,7 +222,7 @@ export default function RecallCenterPage() {
         canManageRecalls ? (
           <button
             className="btn btn-sm btn-danger"
-            disabled={!lots.length}
+            disabled={!lots.length && !originPlotId}
             onClick={() => {
               setError('');
               setShowCreate(true);
@@ -659,36 +663,45 @@ export default function RecallCenterPage() {
                 <option value="warning">Warning</option>
                 <option value="critical">Critical</option>
               </select>
-              <div>
-                <div className="form-label">Suspect lot *</div>
-                <select
-                  className="form-select"
-                  value={recallLotId}
-                  onChange={(event) => setRecallLotId(event.target.value)}
-                >
-                  <option value="">Select a lot…</option>
-                  {lots.map((lot) => (
-                    <option key={lot.id} value={lot.id}>
-                      {lot.lotCode} · {lot.productName} · {Number(lot.quantityKg).toLocaleString()}{' '}
-                      kg
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <div className="form-label">Suspect quantity (kg)</div>
-                <input
-                  className="form-input"
-                  inputMode="decimal"
-                  placeholder="Leave blank for the full lot"
-                  value={recallQuantity}
-                  onChange={(event) => setRecallQuantity(event.target.value)}
-                />
-                <p className="mt-1 text-[10px] text-text-muted">
-                  The server recalculates every descendant. Any commingled descendant is recalled in
-                  full while suspect-equivalent mass remains separately recorded.
+              {originPlotId ? (
+                <p>
+                  Suspect plot {originPlotId}. All recorded intakes and descendants will be
+                  assessed.
                 </p>
-              </div>
+              ) : (
+                <>
+                  <div>
+                    <div className="form-label">Suspect lot *</div>
+                    <select
+                      className="form-select"
+                      value={recallLotId}
+                      onChange={(event) => setRecallLotId(event.target.value)}
+                    >
+                      <option value="">Select a lot…</option>
+                      {lots.map((lot) => (
+                        <option key={lot.id} value={lot.id}>
+                          {lot.lotCode} · {lot.productName} ·{' '}
+                          {Number(lot.quantityKg).toLocaleString()} kg
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="form-label">Suspect quantity (kg)</div>
+                    <input
+                      className="form-input"
+                      inputMode="decimal"
+                      placeholder="Leave blank for the full lot"
+                      value={recallQuantity}
+                      onChange={(event) => setRecallQuantity(event.target.value)}
+                    />
+                    <p className="mt-1 text-[10px] text-text-muted">
+                      The server recalculates every descendant. Any commingled descendant is
+                      recalled in full while suspect-equivalent mass remains separately recorded.
+                    </p>
+                  </div>
+                </>
+              )}
               {error && (
                 <div className="rounded-sm border border-red-500/30 bg-red-900/10 px-3 py-2 text-xs text-red-400">
                   {error}
@@ -715,7 +728,7 @@ export default function RecallCenterPage() {
         title="Review recall activation"
         message={
           activationReview
-            ? `Activate ${activationReview.referenceCode}: ${activationReview.title}. Suspect lot ${activationReview.lots[0].lotId}, ${activationReview.lots[0].quantityKg === undefined ? 'full lot' : `${activationReview.lots[0].quantityKg} kg`}; severity ${activationReview.severity}; acknowledgement deadline ${activationReview.acknowledgementDeadlineHours} hours after activation. Reason: ${activationReview.reason}. Instructions: ${activationReview.instructions}. Activation publishes the notice, holds affected material and descendants, withdraws affected supply and queues eligible contact notices. The server recalculates affected scope; resolution requires verified recovery.`
+            ? `Activate ${activationReview.referenceCode}: ${activationReview.title}. Suspect source ${activationReview.originPlotId ? `plot ${activationReview.originPlotId}` : activationReview.lots[0]?.lotId}; severity ${activationReview.severity}; acknowledgement deadline ${activationReview.acknowledgementDeadlineHours} hours after activation. Reason: ${activationReview.reason}. Instructions: ${activationReview.instructions}. Activation publishes the notice, holds affected material and descendants, withdraws affected supply and queues eligible contact notices. The server recalculates affected scope; resolution requires verified recovery.`
             : ''
         }
         confirmLabel="Confirm recall activation"

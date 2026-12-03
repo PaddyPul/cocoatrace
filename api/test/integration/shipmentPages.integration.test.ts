@@ -38,6 +38,7 @@ const get=(path:string,parameters:Record<string,string>={},who=seller)=>request(
 beforeAll(async()=>{seller=await actor();buyer=await actor();outsider=await actor();own=await stock(seller,1005);foreign=await stock(outsider,1);});
 afterAll(async()=>{
   for(const row of stocks){
+    await query('DELETE FROM shipment_origin_allocations WHERE shipment_id=ANY($1::uuid[])',[row.shipments]);
     await query('DELETE FROM shipment_origin_evidence WHERE shipment_id=ANY($1::uuid[])',[row.shipments]);
     await query('DELETE FROM shipments WHERE id=ANY($1::uuid[])',[row.shipments]);
     await query('DELETE FROM payment_requests WHERE contract_id=ANY($1::uuid[])',[row.contracts]);

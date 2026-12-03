@@ -142,13 +142,14 @@ export async function loadTraceGraph(
                 WHERE safety.entity_type='lot' AND safety.entity_id=ml.id AND recall.status='active'
               ) THEN 'held' ELSE ml.status END AS status, ml.produced_at,
               o.name AS owner_name, b.source_mode,
-              COALESCE(f.name, b.source_name, b.source_region, b.source_country) AS source_label,
+              COALESCE('Plot '||origin.plot_id, f.name, b.source_name, b.source_region, b.source_country) AS source_label,
               (SELECT COUNT(*)::int FROM lot_genealogy_edges ge WHERE ge.source_lot_id=ml.id) AS downstream_lot_count,
               (SELECT COUNT(*)::int FROM lot_distributions ld WHERE ld.lot_id=ml.id) AS distribution_count
        FROM material_lots ml
        JOIN organizations o ON o.id = ml.owner_organization_id
        LEFT JOIN harvest_batches b ON b.id=ml.batch_id
        LEFT JOIN farms f ON f.id=b.farm_id
+       LEFT JOIN origin_lots origin ON origin.lot_id=ml.id
        WHERE ($1::uuid[] IS NULL OR ml.id=ANY($1::uuid[]))
        ORDER BY ml.produced_at, ml.lot_code LIMIT $2`,
       [ids || null, TRACE_LIMITS.lots + 1],

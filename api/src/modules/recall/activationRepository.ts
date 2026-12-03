@@ -11,6 +11,7 @@ export type RecallInput = {
   reason: string;
   instructions: string;
   severity: string;
+  originPlotId?: string;
   batchIds: string[];
   lots: Array<{ lotId: string; quantityKg?: number }>;
 };
@@ -100,4 +101,47 @@ export async function persistRecallActivation(
 
 export async function configureActivationTimeout(client: PoolClient) {
   await client.query(`SET LOCAL statement_timeout = '${TRACE_LIMITS.statementMs}ms'`);
+}
+
+export async function loadOriginPlotRecallLots(
+  client: PoolClient,
+  sellerId: string,
+  plotId: string,
+) {
+  const { rows } = await client.query<{ lotId: string }>(
+    `SELECT lot_id AS "lotId" FROM origin_lots WHERE seller_id=$1 AND plot_id=$2
+     ORDER BY lot_id LIMIT $3`,
+    [sellerId, plotId, TRACE_LIMITS.seeds + 1],
+  );
+  return rows;
+}
+
+export async function recordOriginPlotRecall(
+  client: PoolClient,
+  recallId: string,
+  sellerId: string,
+  plotId: string,
+) {
+  await client.query(
+    'INSERT INTO recall_origin_plots(recall_id,seller_id,plot_id) VALUES($1,$2,$3)',
+    [recallId, sellerId, plotId],
+  );
+}
+
+export async function loadOriginAffectedBatches(client: PoolClient, lotIds: string[]) {
+  const { rows } = await client.query<{ batch_id: string }>(
+    `SELECT DISTINCT holding.batch_id
+     FROM shipment_origin_allocations allocated
+     JOIN shipments shipment ON shipment.id=allocated.shipment_id
+     JOIN sales_contracts contract ON contract.id=shipment.contract_id
+     JOIN batch_holdings holding ON holding.id=contract.holding_id
+     WHERE (allocated.lot_id=ANY($1::uuid[]) OR EXISTS (
+       SELECT 1 FROM lot_distributions distributed WHERE distributed.shipment_id=shipment.id
+         AND distributed.lot_id=ANY($1::uuid[])
+         AND distributed.distribution_reference LIKE 'ORIGIN-SHIP-%'
+     )) AND (allocated.dispatched_at IS NOT NULL OR contract.status<>'cancelled')
+     LIMIT $2`,
+    [lotIds, TRACE_LIMITS.lots + 1],
+  );
+  return rows.map((row) => row.batch_id);
 }

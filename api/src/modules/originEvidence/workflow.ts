@@ -5,6 +5,9 @@ import { z } from 'zod';
 import { getClient, query } from '../../db';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { recordTradeAudit } from '../trading/transaction';
+import { lockRecallBoundary } from '../recall/safety';
+import { withTraceRead } from '../../services/traceGraphRepository';
+import { plotImpact, registerSharedLineage, staleOriginPlots } from './lineage';
 import { milestoneOrder } from '../transport/responsibilities';
 import { assessOriginEvidence, evidenceSchema, type OriginEvidence } from './model';
 
@@ -18,6 +21,7 @@ const reviewSchema = z.object({
 type Revision = {
   revision: number;
   evidence: OriginEvidence;
+  plot_versions: Record<string, number> | null;
   assessment: ReturnType<typeof assessOriginEvidence>;
   submitted_at: Date;
   reviewed_at: Date | null;
@@ -30,18 +34,26 @@ function latest(
   execute: (sql: string, parameters: unknown[]) => Promise<{ rows: Revision[] }> = query<Revision>,
 ) {
   return execute(
-    `SELECT revision,evidence,assessment,submitted_at,reviewed_at,decision,review_note
+    `SELECT revision,evidence,assessment,plot_versions,submitted_at,reviewed_at,decision,review_note
      FROM shipment_origin_evidence WHERE shipment_id=$1 ORDER BY revision DESC LIMIT 1`,
     [shipmentId],
   );
 }
 
-export async function originEvidenceAllowsDispatch(client: PoolClient, shipmentId: string) {
+export async function originEvidenceAllowsDispatch(
+  client: PoolClient,
+  shipmentId: string,
+  sellerId: string,
+) {
   const {
     rows: [revision],
   } = await latest(shipmentId, client.query.bind(client));
   return (
-    !revision || (revision.decision === 'accepted' && revision.assessment.blockers.length === 0)
+    !revision ||
+    (revision.plot_versions !== null &&
+      revision.decision === 'accepted' &&
+      revision.assessment.blockers.length === 0 &&
+      !(await staleOriginPlots(client.query.bind(client), sellerId, revision.plot_versions)).length)
   );
 }
 
@@ -103,15 +115,33 @@ export async function getOriginEvidence(req: Request, res: Response, next: NextF
        FROM shipment_origin_evidence WHERE shipment_id=$1 ORDER BY revision DESC LIMIT 25`,
       [id],
     );
+    const { rows: sharedPlots } = current
+      ? await query(
+          'SELECT evidence FROM origin_plots WHERE seller_id=$1 AND external_id=ANY($2)',
+          [shipment.seller_organization_id, current.evidence.plots.map((plot) => plot.id)],
+        )
+      : { rows: [] };
+    const stalePlots = current?.plot_versions
+      ? await staleOriginPlots(query, shipment.seller_organization_id, current.plot_versions)
+      : [];
     res.set('Cache-Control', 'private, no-store').json({
       shipmentId: id,
       canSubmit:
         canWrite &&
         shipment.seller_organization_id === org &&
         shipment.status !== 'cancelled' &&
-        milestoneOrder.indexOf(shipment.current_milestone) < milestoneOrder.indexOf('departed'),
+        (milestoneOrder.indexOf(shipment.current_milestone) < milestoneOrder.indexOf('picked_up') ||
+          (!!current?.plot_versions &&
+            milestoneOrder.indexOf(shipment.current_milestone) <
+              milestoneOrder.indexOf('departed'))),
       canReview:
         canWrite && shipment.buyer_organization_id === org && shipment.status !== 'cancelled',
+      canViewImpact:
+        org === shipment.seller_organization_id &&
+        (actor.permissions.includes('*') || actor.permissions.includes('batch.read')),
+      stalePlots,
+      sharedPlots:
+        org === shipment.seller_organization_id ? sharedPlots.map((plot) => plot.evidence) : [],
       current: current ? { ...current, ...downloads(current) } : null,
       history: history.rows,
     });
@@ -128,6 +158,7 @@ async function mutate(
   const client = await getClient();
   try {
     await client.query('BEGIN');
+    await lockRecallBoundary(client);
     const shipment = await scopedShipment(id, req.user!.organizationId, client);
     if (shipment.status === 'cancelled')
       throw new ConflictError('This shipment has been cancelled.');
@@ -151,18 +182,32 @@ export async function submitOriginEvidence(req: Request, res: Response, next: Ne
     await mutate(req, id, async (client, shipment, current) => {
       if (shipment.seller_organization_id !== req.user!.organizationId)
         throw new ForbiddenError('Only the supplier can submit shipment origin evidence.');
-      if (milestoneOrder.indexOf(shipment.current_milestone) >= milestoneOrder.indexOf('departed'))
-        throw new ConflictError('Origin evidence cannot be replaced after departure.');
+      const position = milestoneOrder.indexOf(shipment.current_milestone);
+      if (
+        position >= milestoneOrder.indexOf('departed') ||
+        (position >= milestoneOrder.indexOf('picked_up') && !current?.plot_versions)
+      )
+        throw new ConflictError(
+          'New origin records must be enrolled before physical dispatch, and revisions close after departure.',
+        );
       if ((current?.revision ?? 0) !== baseRevision)
         throw new ConflictError('Evidence has changed. Reload before submitting.');
       const assessment = assessOriginEvidence(
         evidence,
         Math.round(Number(shipment.quantity_kg) * 1000),
       );
+      const versions = await registerSharedLineage(
+        client,
+        shipment.seller_organization_id,
+        id,
+        evidence,
+        assessment.plotIds,
+        current?.evidence,
+      );
       await client.query(
         `INSERT INTO shipment_origin_evidence
-         (shipment_id,revision,evidence,assessment,submitted_by) VALUES ($1,$2,$3,$4,$5)`,
-        [id, baseRevision + 1, evidence, assessment, req.user!.id],
+         (shipment_id,revision,evidence,assessment,submitted_by,plot_versions) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [id, baseRevision + 1, evidence, assessment, req.user!.id, versions],
       );
       await recordTradeAudit(client, req.user!, 'shipment.origin_evidence.submit', 'shipment', id, {
         revision: baseRevision + 1,
@@ -184,6 +229,20 @@ export async function reviewOriginEvidence(req: Request, res: Response, next: Ne
         throw new ForbiddenError('Only the buyer can review shipment origin evidence.');
       if (current?.revision !== revision || current.decision)
         throw new ConflictError('The current revision has changed or already been reviewed.');
+      if (
+        decision === 'accepted' &&
+        (!current.plot_versions ||
+          (
+            await staleOriginPlots(
+              client.query.bind(client),
+              shipment.seller_organization_id,
+              current.plot_versions,
+            )
+          ).length)
+      )
+        throw new ConflictError(
+          'The supplier must submit a revision using the current shared plot records.',
+        );
       if (decision === 'accepted' && current.assessment.blockers.length)
         throw new ConflictError('Resolve shipment origin blockers before accepting the evidence.');
       await client.query(
@@ -197,6 +256,21 @@ export async function reviewOriginEvidence(req: Request, res: Response, next: Ne
       });
     });
     res.json({ revision, decision });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPlotImpact(req: Request, res: Response, next: NextFunction) {
+  try {
+    const id = String(req.params.id);
+    const plotId = z.string().trim().min(1).max(100).parse(req.query.plotId);
+    const sellerId = req.user!.organizationId;
+    const shipment = await scopedShipment(id, sellerId);
+    if (sellerId !== shipment.seller_organization_id) throw new NotFoundError('Plot');
+    const result = await withTraceRead((execute) => plotImpact(execute, sellerId, plotId));
+    if (!result) throw new NotFoundError('Plot');
+    res.set('Cache-Control', 'private, no-store').json(result);
   } catch (error) {
     next(error);
   }

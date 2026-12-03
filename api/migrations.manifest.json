@@ -228,6 +228,10 @@
     {
       "path": "api/src/migrations/055_shipment_origin_evidence.ts",
       "sha256": "dc967c8ae8bad05ea3db6c470cc291c8877b5c39be706e844e059126ab11311a"
+    },
+    {
+      "path": "api/src/migrations/056_shared_origin_lineage.ts",
+      "sha256": "ce689f959241f3639b1c6104e74e6f89acd8c0c3f4c75326906db20b4c81e9dc"
     }
   ]
 }

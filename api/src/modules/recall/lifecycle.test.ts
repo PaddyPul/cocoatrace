@@ -18,6 +18,7 @@ vi.mock('../trading/transaction', () => ({
 }));
 vi.mock('./activationRepository', () => ({
   loadActivationSourceLots: mocks.source,
+  loadOriginAffectedBatches: vi.fn().mockResolvedValue([]),
   persistRecallActivation: mocks.persist,
   configureActivationTimeout: mocks.configure,
 }));

@@ -2390,6 +2390,25 @@
     },
     {
       "method": "GET",
+      "path": "/shipments/:id/origin-impact",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.read"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.getPlotImpact",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
       "path": "/shipments/:id/timing",
       "source": "api/src/modules/transportTiming/routes.ts",
       "guards": [
