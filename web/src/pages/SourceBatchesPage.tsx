@@ -107,6 +107,17 @@ export default function BatchesPage() {
     farmsApi
       .plotsPage(cbFarmId, { limit: '50', ...(plotCursor ? { cursor: plotCursor } : {}) })
       .then((result) => {
+        if (
+          !result ||
+          !Array.isArray(result.items) ||
+          typeof result.hasMore !== 'boolean' ||
+          !(
+            result.nextCursor === null ||
+            (typeof result.nextCursor === 'string' && result.nextCursor.length > 0)
+          ) ||
+          result.hasMore !== (result.nextCursor !== null)
+        )
+          throw new Error('Invalid field plot response.');
         if (active) {
           setPlots((current) => (plotCursor ? [...current, ...result.items] : result.items));
           setPlotNext(result.nextCursor);

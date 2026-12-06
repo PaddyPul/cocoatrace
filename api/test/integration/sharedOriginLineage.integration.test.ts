@@ -90,7 +90,11 @@ it('traces a shared lot through two dispatched shipments and holds recall-affect
   expect(traceBack.status, JSON.stringify(traceBack.body)).toBe(200);
   expect(
     traceBack.body.sourceLots.map((lot: { sourceLabel: string }) => lot.sourceLabel).sort(),
-  ).toEqual(['Plot A', 'Plot B', 'Plot C']);
+  ).toEqual([
+    'Synthetic producer A · A',
+    'Synthetic producer B · B',
+    'Synthetic producer C · C',
+  ]);
   const {
     rows: [legacy],
   } = await query<{ lot_id: string }>(

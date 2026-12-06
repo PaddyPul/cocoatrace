@@ -333,6 +333,7 @@ test('opens the recorded inputs for the specific downstream production batch and
   await expect(results).toContainText('2 kg of Ginger');
   await expect(results).toContainText('Alhassan Supplies');
   await results.getByRole('button', { name: 'Return to the original forward trace' }).click();
+  await expect(results.getByText('12 kg affected')).toHaveCount(2);
 
   await results.getByRole('link', { name: 'What went into this batch?' }).nth(1).click();
   await expect(page.getByLabel('Batch to check', { exact: true })).toHaveValue('sobolo-lot-b');

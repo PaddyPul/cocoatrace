@@ -21,6 +21,28 @@ export type Spec = {
   allergens: string[];
 };
 export type SpecChoice = { id: string; specification: Spec };
+type FinishedRecord = {
+  specification: Spec;
+  released_at: string | null;
+  packing: { labelVersion: string } | null;
+};
+
+function isFinishedRecord(value: unknown): value is FinishedRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Partial<FinishedRecord>;
+  return Boolean(
+    candidate.specification &&
+      typeof candidate.specification.name === 'string' &&
+      typeof candidate.specification.productRef === 'string' &&
+      typeof candidate.specification.version === 'string' &&
+      Array.isArray(candidate.specification.ingredients) &&
+      Array.isArray(candidate.specification.allergens) &&
+      (candidate.released_at === null || typeof candidate.released_at === 'string') &&
+      (candidate.packing === null ||
+        (typeof candidate.packing === 'object' &&
+          typeof candidate.packing.labelVersion === 'string')),
+  );
+}
 
 function fields(labels: Record<string, string>) {
   return Object.entries(labels).map(([key, label]) => (
@@ -284,18 +306,21 @@ export function FinishedSetup({
 }
 
 export function FinishedRelease({ batchId, canRelease }: { batchId: string; canRelease: boolean }) {
-  const [record, setRecord] = useState<{
-    specification: Spec;
-    released_at: string | null;
-    packing: { labelVersion: string } | null;
-  }>();
+  const [record, setRecord] = useState<FinishedRecord>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    api<typeof record>('GET', `/production/finished/${batchId}`)
+    api<unknown>('GET', `/production/finished/${batchId}`)
       .then((result) => {
-        if (active) setRecord(result ?? undefined);
+        if (!active) return;
+        if (!isFinishedRecord(result)) {
+          setRecord(undefined);
+          setError('Finished product release returned an invalid response.');
+          return;
+        }
+        setRecord(result);
+        setError('');
       })
       .catch((err: Error) => {
         if (active) setError(err.message);

@@ -477,3 +477,137 @@ it('records a recipe batch whose reusable ingredient lots come from different co
   );
   expect(output.rows).toEqual([{ processing_country_matches: true, input_lots: 2 }]);
 });
+
+it('traces HIB-001 into two distinct 12 kg Sobolo batches and back to each recorded input', async () => {
+  const client = await getClient();
+  let accounts;
+  try {
+    accounts = await createOriginAccounts(client);
+  } finally {
+    client.release();
+  }
+  const supplier = await login(accounts.supplier.email);
+  const farm = await supplier.post('/farms', {
+    name: 'Hibiscus Farm',
+    country: 'GH',
+    region: 'Northern',
+    district: 'Tamale',
+  });
+  expect(farm.status).toBe(201);
+  const plot = await supplier.post(`/farms/${farm.body.id}/plots`, {
+    plotCode: 'HIB-001',
+    areaHectares: 1,
+    crops: ['hibiscus'],
+    gpsLat: 9.407,
+    gpsLng: -0.853,
+  });
+  expect(plot.status).toBe(201);
+  const harvest = await supplier.post('/batches', {
+    farmId: farm.body.id,
+    plotIds: [plot.body.id],
+    crop: 'hibiscus',
+    harvestDate: '2026-11-29',
+    quantityKg: 20,
+  });
+  expect(harvest.status).toBe(201);
+  const ginger = await supplier.post('/production/supplier-intakes', {
+    ingredient: 'Ginger',
+    supplier: 'Alhassan Supplies',
+    supplierLot: 'ALHASSAN-GINGER-01',
+    country: 'GH',
+    grams: 4000,
+    evidenceReference: 'ALHASSAN-DN-01',
+    allergens: [],
+    plotEvidenceRequired: false,
+  });
+  expect(ginger.status).toBe(201);
+  const spec = await supplier.post('/production/specifications', {
+    productRef: 'SOBOLO-TWIN',
+    version: '1',
+    name: 'Sobolo',
+    productCode: '2202',
+    market: 'Trace regression',
+    ingredients: ['Hibiscus', 'Ginger'],
+    ingredientGrams: [10000, 2000],
+    allergens: [],
+  });
+  expect(spec.status).toBe(201);
+  const make = (reference: string) =>
+    supplier.post('/production/events', {
+      reference,
+      finishedSpecId: spec.body.id,
+      productCode: '2202',
+      eventType: 'blend',
+      outputGrams: 12000,
+      lossGrams: 0,
+      inputs: [
+        {
+          holdingId: harvest.body.holding_id,
+          grams: 10000,
+          harvestDeclaration: { name: 'Hibiscus', allergens: [] },
+        },
+        { holdingId: ginger.body.holdingId, grams: 2000 },
+      ],
+    });
+  const first = await make('SOBOLO');
+  const second = await make('SOBOLO-PLOT-01');
+  expect(first.status, JSON.stringify(first.body)).toBe(201);
+  expect(second.status, JSON.stringify(second.body)).toBe(201);
+  const {
+    rows: [source],
+  } = await query<{ id: string }>('SELECT id FROM material_lots WHERE batch_id=$1', [
+    harvest.body.id,
+  ]);
+  const outputLots = await query<{ id: string; batch_id: string }>(
+    'SELECT id,batch_id FROM material_lots WHERE batch_id=ANY($1::uuid[]) ORDER BY batch_id',
+    [[first.body.batchId, second.body.batchId]],
+  );
+  expect(outputLots.rows).toHaveLength(2);
+
+  const forward = await supplier.get(`/traceability/lots/${source.id}/trace-forward`);
+  expect(forward.status, JSON.stringify(forward.body)).toBe(200);
+  expect(
+    forward.body.impactedLots
+      .filter((lot: { batchId: string }) =>
+        [first.body.batchId, second.body.batchId].includes(lot.batchId),
+      )
+      .map((lot: { batchId: string; productName: string; recallQuantityKg: number }) => ({
+        batchId: lot.batchId,
+        productName: lot.productName,
+        recallQuantityKg: lot.recallQuantityKg,
+      }))
+      .sort((left: { productName: string }, right: { productName: string }) =>
+        left.productName.localeCompare(right.productName),
+      ),
+  ).toEqual([
+    { batchId: first.body.batchId, productName: 'Sobolo · SOBOLO', recallQuantityKg: 12 },
+    {
+      batchId: second.body.batchId,
+      productName: 'Sobolo · SOBOLO-PLOT-01',
+      recallQuantityKg: 12,
+    },
+  ]);
+
+  for (const output of outputLots.rows) {
+    const backward = await supplier.get(`/traceability/lots/${output.id}/trace-back`);
+    expect(backward.status, JSON.stringify(backward.body)).toBe(200);
+    expect(
+      backward.body.sourceLots
+        .map((lot: { productName: string; quantityRequiredKg: number; sourceLabel: string }) => ({
+          productName: lot.productName,
+          quantityRequiredKg: lot.quantityRequiredKg,
+          sourceLabel: lot.sourceLabel,
+        }))
+        .sort((left: { productName: string }, right: { productName: string }) =>
+          left.productName.localeCompare(right.productName),
+        ),
+    ).toEqual([
+      { productName: 'Ginger', quantityRequiredKg: 2, sourceLabel: 'Alhassan Supplies' },
+      {
+        productName: 'hibiscus',
+        quantityRequiredKg: 10,
+        sourceLabel: 'Hibiscus Farm · HIB-001',
+      },
+    ]);
+  }
+});
