@@ -75,27 +75,27 @@ test('trace selector pages and searches without treating a filtered miss or fail
     });
   });
   await page.goto('/recalls');
-  await expect(page.getByLabel('Trace lot', { exact: true })).toHaveValue('LOT-1');
-  await page.getByRole('button', { name: 'Next lots', exact: true }).click();
-  await expect(page.getByLabel('Trace lot', { exact: true })).toHaveValue('LOT-51');
-  await page.getByRole('button', { name: 'Previous lots', exact: true }).click();
-  await expect(page.getByLabel('Trace lot', { exact: true })).toHaveValue('LOT-1');
-  await page.getByLabel('Search trace lots', { exact: true }).fill('Peanut');
-  await page.getByRole('button', { name: 'Search lots', exact: true }).click();
-  await expect(page.getByLabel('Trace lot', { exact: true })).toHaveValue('FOUND-LATER');
-  await expect(page.getByRole('button', { name: 'Previous lots', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Next lots', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Batch to check', { exact: true })).toHaveValue('LOT-1');
+  await page.getByRole('button', { name: 'Next batches', exact: true }).click();
+  await expect(page.getByLabel('Batch to check', { exact: true })).toHaveValue('LOT-51');
+  await page.getByRole('button', { name: 'Previous batches', exact: true }).click();
+  await expect(page.getByLabel('Batch to check', { exact: true })).toHaveValue('LOT-1');
+  await page.getByLabel('Search batches', { exact: true }).fill('Peanut');
+  await page.getByRole('button', { name: 'Search batches', exact: true }).click();
+  await expect(page.getByLabel('Batch to check', { exact: true })).toHaveValue('FOUND-LATER');
+  await expect(page.getByRole('button', { name: 'Previous batches', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Next batches', exact: true })).toBeDisabled();
   expect(
     requests.some((search) => search.includes('search=Peanut') && !search.includes('cursor=')),
   ).toBe(true);
-  await page.getByLabel('Search trace lots', { exact: true }).fill('absent');
-  await page.getByRole('button', { name: 'Search lots', exact: true }).click();
+  await page.getByLabel('Search batches', { exact: true }).fill('absent');
+  await page.getByRole('button', { name: 'Search batches', exact: true }).click();
   await expect(
-    page.getByText('No permitted lots match this search. Change the search to try again.'),
+    page.getByText('No batches match your search. Try another name or code.'),
   ).toBeVisible();
-  await expect(page.getByText('No traceable material records yet')).toHaveCount(0);
+  await expect(page.getByText('No batches to check yet')).toHaveCount(0);
   failed = true;
-  await page.getByRole('button', { name: 'Search lots', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Lot search failed');
-  await expect(page.getByText('No traceable material records yet')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Search batches', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('We could not load the batches');
+  await expect(page.getByText('No batches to check yet')).toHaveCount(0);
 });

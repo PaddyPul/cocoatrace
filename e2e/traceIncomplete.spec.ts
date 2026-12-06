@@ -76,10 +76,12 @@ test('incomplete trace explains the safety boundary without publishing a partial
   page,
 }) => {
   await openRecallCenter(page);
-  await page.getByRole('button', { name: 'Calculate', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('No safety clearance is established');
-  await expect(page.getByText('declared allocations', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Trace-forward recipients', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show the journey', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Keep any goods you are worried about on hold',
+  );
+  await expect(page.getByText('The journey', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Who got it?', { exact: true })).toHaveCount(0);
 });
 
 test('recall activation keeps native form controls legible with a light browser preference', async ({
@@ -87,8 +89,8 @@ test('recall activation keeps native form controls legible with a light browser 
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openRecallCenter(page);
-  await page.getByRole('button', { name: 'Activate recall', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Activate recall', exact: true });
+  await page.getByRole('button', { name: 'Start a recall', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Start a recall', exact: true });
   const reference = dialog.getByRole('textbox', { name: 'Reference code' });
   await expect(reference).toHaveCSS('background-color', 'rgb(10, 16, 13)');
   await reference.fill('DEV-RECALL');
@@ -99,4 +101,82 @@ test('recall activation keeps native form controls legible with a light browser 
   await expect(severity).toHaveCSS('color-scheme', 'dark');
   await severity.selectOption('critical');
   await expect(severity).toHaveValue('critical');
+});
+
+test('answers both batch questions in plain language without adding amounts from different steps', async ({
+  page,
+}) => {
+  await openRecallCenter(page);
+  const lot = {
+    id: 'lot',
+    lotCode: 'LOT-1',
+    lotType: 'source',
+    productName: 'Material',
+    quantityKg: 10,
+  };
+  const pack = {
+    id: 'pack',
+    lotCode: 'PACK-1',
+    lotType: 'packaging',
+    productName: 'Chocolate',
+    quantityKg: 8,
+  };
+  const input = {
+    ...lot,
+    quantityRequiredKg: 10,
+    relationshipDepth: 1,
+    allocationConfidence: 'declared',
+  };
+  const affected = {
+    ...pack,
+    recallQuantityKg: 8,
+    relationshipDepth: 1,
+    allocationConfidence: 'declared',
+  };
+  const details = { exactness: 'declared', warnings: [], assumptions: [] };
+  await page.route('**/api/traceability/**/trace-back*', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        direction: 'trace-back',
+        targetLot: lot,
+        queryQuantityKg: 8,
+        tracedLots: [input],
+        sourceLots: [input],
+      },
+    }),
+  );
+  await page.route('**/api/traceability/**/trace-forward*', (route) =>
+    route.fulfill({
+      json: {
+        ...details,
+        direction: 'trace-forward',
+        impactedLots: [{ ...input, recallQuantityKg: 10 }, affected],
+        leafLots: [affected],
+        impactedDistributions: [],
+        recipients: [
+          { organizationId: 'buyer', name: 'Northstar', recallQuantityKg: 6, distributionCount: 2 },
+        ],
+        totals: {
+          impactedLotCount: 2,
+          leafRecallQuantityKg: 8,
+          distributedRecallQuantityKg: 6,
+          recipientCount: 1,
+        },
+      },
+    }),
+  );
+  await page.getByRole('radio', { name: /^Where did it come from/ }).check();
+  await page.getByRole('button', { name: 'Show the journey' }).click();
+  const results = page.getByRole('region', { name: 'Batch journey results' });
+  await expect(results.getByText('10 kg of Material')).toBeVisible();
+  await page.getByRole('radio', { name: /^Where did it go/ }).check();
+  await expect(results).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show the journey' }).click();
+  await expect(results.getByRole('heading', { name: 'Who got it?' })).toBeVisible();
+  await expect(results.getByText('Northstar')).toBeVisible();
+  await expect(results.getByText('6 kg sent in 2 recorded deliveries')).toBeVisible();
+  await expect(results.getByText('Affected amounts in the last batches')).toBeVisible();
+  await expect(results.getByText('Depth', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Review a recall for this batch' })).toBeVisible();
 });

@@ -162,7 +162,7 @@ test('recipient response remains available without investigation or manager cont
   await expect(
     panel.getByRole('heading', { name: 'Recall response and recovery', exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Activate recall', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start a recall', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Resolve recall', exact: true })).toHaveCount(0);
   await panel.getByLabel('Search recall notices', { exact: true }).fill('LATE');
   await expect(panel.getByText('LATE RECALL', { exact: true })).toBeVisible();
