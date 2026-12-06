@@ -56,12 +56,21 @@ def prepare(plots_path, geometry_path, movements_path):
     return {**movements, "plots": plots}
 
 
+def workspace_path(value):
+    """Limit CLI file access to the directory where the command is run."""
+    root = Path.cwd().resolve()
+    resolved = Path(value).resolve()
+    if not resolved.is_relative_to(root):
+        raise argparse.ArgumentTypeError("File must be inside the working directory")
+    return resolved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plots", type=Path, required=True)
-    parser.add_argument("--geojson", type=Path, required=True)
-    parser.add_argument("--movements", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--plots", type=workspace_path, required=True)
+    parser.add_argument("--geojson", type=workspace_path, required=True)
+    parser.add_argument("--movements", type=workspace_path, required=True)
+    parser.add_argument("--output", type=workspace_path, required=True)
     args = parser.parse_args()
     try:
         record = prepare(args.plots, args.geojson, args.movements)

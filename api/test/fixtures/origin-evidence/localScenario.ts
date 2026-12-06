@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import type { PoolClient } from 'pg';
 import corrected from './karatina-corrected.json';
 
-export const password = 'TraceRehearsal2026!';
+export const password = randomUUID() + '!aA1';
 
 export function shipmentEvidence(kg: number) {
   const evidence = structuredClone(corrected);

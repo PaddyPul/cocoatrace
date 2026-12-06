@@ -133,7 +133,9 @@ export function assessOriginEvidence(evidence: OriginEvidence, expectedGrams?: n
   if (expectedGrams !== undefined && expectedGrams !== total)
     blockers.push('Allocated quantity must equal the contracted shipment quantity.');
   if (ancestors.includes(null)) blockers.push('A contributing receipt has no identified plot.');
-  const plotIds = ancestors.filter((id): id is string => id !== null).sort();
+  const plotIds = ancestors
+    .filter((id): id is string => id !== null)
+    .sort((a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : Number(a > b)));
   for (const id of plotIds) {
     const plot = plots.get(id)!;
     const { geometry } = plot;

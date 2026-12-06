@@ -119,7 +119,6 @@ export default function BatchFlow({
           : 'No connections are available to draw for this result.'}
       </p>
       <div
-        tabIndex={0}
         role="region"
         aria-label="Batch flow diagram, scroll to see more"
         className="mt-3 overflow-auto rounded-lg border border-border"

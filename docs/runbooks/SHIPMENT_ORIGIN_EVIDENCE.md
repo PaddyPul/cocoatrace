@@ -28,7 +28,7 @@ Run the migration against your configured local BetterTrade PostgreSQL database.
 
 ## Prepare an import from existing records
 
-Export plot records to CSV, export spatial data as a GeoJSON FeatureCollection, and export this shipment's physical receipts, processing and allocations as JSON. The [preparation script](../../scripts/prepare-shipment-origin-evidence.py) joins these files locally without a third-party service.
+Export plot records to CSV, export spatial data as a GeoJSON FeatureCollection, and export this shipment's physical receipts, processing and allocations as JSON. The [preparation script](../../scripts/prepare-shipment-origin-evidence.py) joins these files locally without a third-party service. Run it from the directory containing the exports and keep all inputs and the output within that directory.
 
 ```powershell
 python scripts/prepare-shipment-origin-evidence.py --plots plots.csv --geojson plots.geojson --movements movements.json --output shipment-evidence.json

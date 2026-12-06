@@ -19,7 +19,8 @@ const types = [
   ['package', 'Pack or divide'],
   ['repack', 'Repack'],
 ] as const;
-const grams = (kg: string) => (/^\d+(\.\d{1,3})?$/.test(kg) ? Math.round(Number(kg) * 1000) : NaN);
+const grams = (kg: string) =>
+  /^\d+(\.\d{1,3})?$/.test(kg) ? Math.round(Number(kg) * 1000) : Number.NaN;
 const ingredientKey = (value: string) => value.trim().toLowerCase();
 
 const steps = ['Choose what to make', 'Add what you used', 'Check weights and save'] as const;

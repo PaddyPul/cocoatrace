@@ -9,7 +9,7 @@ export const list = (value: string) =>
     .map((item) => item.trim())
     .filter(Boolean);
 const asGrams = (value: string) =>
-  /^\d+(\.\d{1,3})?$/.test(value) ? Math.round(Number(value) * 1000) : NaN;
+  /^\d+(\.\d{1,3})?$/.test(value) ? Math.round(Number(value) * 1000) : Number.NaN;
 export type Spec = {
   productRef: string;
   version: string;

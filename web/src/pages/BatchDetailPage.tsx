@@ -430,7 +430,7 @@ export default function BatchDetailPage() {
                     the audit history.
                   </p>
                   {weightError && <p role="alert">{weightError}</p>}
-                  <button className="btn btn-primary" disabled={weightBusy}>
+                  <button type="submit" className="btn btn-primary" disabled={weightBusy}>
                     Save weight correction
                   </button>
                 </form>
