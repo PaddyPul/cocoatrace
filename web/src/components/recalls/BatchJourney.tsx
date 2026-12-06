@@ -1,19 +1,13 @@
-import { Factory, Package, Sprout, Truck } from 'lucide-react';
+import { Truck } from 'lucide-react';
+import BatchFlow from './BatchFlow';
 import type {
   MaterialLot,
   RecallImpactResult,
   TraceBackResult,
-  TraceLotResult,
 } from '../../domains/traceability/types';
 
 const kg = (value: number | undefined) =>
   value === undefined ? 'Amount unavailable' : `${Number(value).toLocaleString()} kg`;
-
-const stages = [
-  { type: 'source', title: 'Starting materials', Icon: Sprout },
-  { type: 'production', title: 'Made or processed', Icon: Factory },
-  { type: 'packaging', title: 'Packed products', Icon: Package },
-] as const;
 
 export default function BatchJourney({
   batch,
@@ -23,20 +17,22 @@ export default function BatchJourney({
   result: TraceBackResult | RecallImpactResult;
 }) {
   const forward = result.direction === 'trace-forward';
-  const lots = forward ? result.impactedLots : result.tracedLots;
-  const shownStages = stages
-    .map((stage) => {
-      const entries = lots.filter((lot) => lot.lotType === stage.type);
-      const sources = forward ? [] : result.sourceLots.filter((lot) => lot.lotType === stage.type);
-      const rows: (MaterialLot & Partial<TraceLotResult>)[] = [
-        ...entries.map((lot) => sources.find((source) => source.id === lot.id) ?? lot),
-        ...sources.filter((source) => !entries.some((lot) => lot.id === source.id)),
-      ];
-      if (batch.lotType === stage.type && !rows.some((lot) => lot.id === batch.id))
-        rows.push(batch);
-      return { ...stage, rows };
-    })
-    .filter((stage) => stage.rows.length > 0);
+  const directInputs = forward
+    ? []
+    : (result.links ?? [])
+        .filter((link) => link.to === batch.id)
+        .flatMap((link) => {
+          const input = result.tracedLots.find((lot) => lot.id === link.from);
+          return input
+            ? [
+                {
+                  id: link.id,
+                  label: `${kg(link.inputKg)} of ${input.productName}`,
+                  code: input.lotCode,
+                },
+              ]
+            : [];
+        });
   const lastBatches = forward ? result.leafLots : [];
   const largest = lastBatches.reduce((max, lot) => Math.max(max, lot.recallQuantityKg ?? 0), 0);
   const notes = [...new Set([...result.warnings, ...result.assumptions])];
@@ -59,6 +55,8 @@ export default function BatchJourney({
           Some records need a closer look. Open “How we worked this out” for details.
         </p>
       )}
+
+      <BatchFlow batch={batch} result={result} />
 
       {forward && (
         <>
@@ -116,7 +114,20 @@ export default function BatchJourney({
 
       {!forward && (
         <div className="mt-4 rounded-xl border border-brand-400/30 bg-brand-500/10 p-4">
-          <h4 className="font-semibold">What went in?</h4>
+          {directInputs.length > 0 && (
+            <div className="mb-3">
+              <h4 className="font-semibold">Went directly into this batch</h4>
+              <ul className="mt-1 space-y-1 text-sm">
+                {directInputs.map((input) => (
+                  <li key={input.id}>
+                    <strong>{input.label}</strong>{' '}
+                    <span className="text-text-secondary">{input.code}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <h4 className="font-semibold">Starting materials traced through those steps</h4>
           <ul className="mt-2 space-y-1">
             {result.sourceLots.map((lot) => (
               <li key={lot.id} className="text-sm">
@@ -157,23 +168,6 @@ export default function BatchJourney({
         </figure>
       )}
 
-      <h4 className="mt-6 text-base font-semibold">The journey</h4>
-      <p className="mb-3 mt-1 text-sm text-text-secondary">
-        Related batches, grouped by what happened to them.
-      </p>
-      <ol className="space-y-2">
-        {shownStages.map(({ type, title, Icon, rows }) => (
-          <li key={type}>
-            <div className="rounded-xl border border-border bg-surface-darker p-4">
-              <h5 className="flex items-center gap-2 text-sm font-semibold">
-                <Icon className="text-brand-400" size={18} aria-hidden="true" /> {title}
-              </h5>
-              <ul className="mt-2 divide-y divide-border">{rowsForStage(rows, batch, forward)}</ul>
-            </div>
-          </li>
-        ))}
-      </ol>
-
       <details className="mt-5 rounded-lg border border-border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">How we worked this out</summary>
         <p className="mt-2 text-text-secondary">
@@ -199,33 +193,4 @@ export default function BatchJourney({
       </details>
     </section>
   );
-}
-
-function rowsForStage(
-  rows: (MaterialLot & Partial<TraceLotResult>)[],
-  batch: MaterialLot,
-  forward: boolean,
-) {
-  return rows.map((lot) => {
-    const amount = forward ? lot.recallQuantityKg : lot.quantityRequiredKg;
-    return (
-      <li key={lot.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-        <div className="min-w-0">
-          <strong className="break-words">{lot.productName}</strong>
-          <p className="break-words text-xs text-text-secondary">
-            {lot.lotCode}
-            {lot.sourceLabel && ` · ${lot.sourceLabel}`}
-            {lot.id === batch.id && ' · Batch you picked'}
-          </p>
-        </div>
-        {amount !== undefined && (
-          <span className={forward ? 'text-yellow-200' : 'text-text-primary'}>
-            {kg(amount)}
-            {forward ? ' affected' : ' used'}
-            {lot.allocationConfidence === 'estimated' ? ' (estimate)' : ''}
-          </span>
-        )}
-      </li>
-    );
-  });
 }

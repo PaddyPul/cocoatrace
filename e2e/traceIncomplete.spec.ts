@@ -124,7 +124,7 @@ test('answers both batch questions in plain language without adding amounts from
   const input = {
     ...lot,
     quantityRequiredKg: 10,
-    relationshipDepth: 1,
+    relationshipDepth: 0,
     allocationConfidence: 'declared',
   };
   const affected = {
@@ -153,7 +153,25 @@ test('answers both batch questions in plain language without adding amounts from
         direction: 'trace-forward',
         impactedLots: [{ ...input, recallQuantityKg: 10 }, affected],
         leafLots: [affected],
-        impactedDistributions: [],
+        links: [{ id: 'make', from: lot.id, to: pack.id, inputKg: 10 }],
+        impactedDistributions: [
+          {
+            id: 'delivery-a',
+            lotId: pack.id,
+            recipientName: 'Northstar',
+            distributionReference: 'SHIP-A',
+            quantityKg: 4,
+            recallQuantityKg: 4,
+          },
+          {
+            id: 'delivery-b',
+            lotId: pack.id,
+            recipientName: 'Northstar',
+            distributionReference: 'SHIP-B',
+            quantityKg: 2,
+            recallQuantityKg: 2,
+          },
+        ],
         recipients: [
           { organizationId: 'buyer', name: 'Northstar', recallQuantityKg: 6, distributionCount: 2 },
         ],
@@ -174,9 +192,19 @@ test('answers both batch questions in plain language without adding amounts from
   await expect(results).toHaveCount(0);
   await page.getByRole('button', { name: 'Show the journey' }).click();
   await expect(results.getByRole('heading', { name: 'Who got it?' })).toBeVisible();
-  await expect(results.getByText('Northstar')).toBeVisible();
+  await expect(results.getByText('Northstar', { exact: true }).first()).toBeVisible();
   await expect(results.getByText('6 kg sent in 2 recorded deliveries')).toBeVisible();
   await expect(results.getByText('Affected amounts in the last batches')).toBeVisible();
+  const diagram = results.getByRole('region', { name: /Batch flow diagram/ });
+  await expect(diagram.getByText('Chocolate', { exact: true })).toBeVisible();
+  await expect(diagram.locator('svg path[marker-end]')).toHaveCount(3);
+  await results.getByText('Read the connections and amounts').click();
+  await expect(
+    results.getByText('10 kg used from Material (LOT-1) → Chocolate (PACK-1)'),
+  ).toBeVisible();
+  await expect(
+    results.getByText('4 kg sent from Chocolate (PACK-1) → Northstar (SHIP-A)'),
+  ).toBeVisible();
   await expect(results.getByText('Depth', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Review a recall for this batch' })).toBeVisible();
 });

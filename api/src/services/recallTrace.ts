@@ -171,6 +171,7 @@ export function calculateTraceBack(graph: TraceGraph, seed: Seed) {
   assertAcyclic(graph, outgoing, budget);
   const queryQuantityKg = validateSeed(lots, seed);
   const quantities = new Map<string, number>([[seed.lotId, queryQuantityKg]]);
+  const usedLinks = new Map<string, number>();
   const depths = new Map<string, number>([[seed.lotId, 0]]);
   const partialQuery = queryQuantityKg < lots.get(seed.lotId)!.quantityKg - 0.001;
   const methods = new Map<string, Set<string>>([
@@ -193,6 +194,7 @@ export function calculateTraceBack(graph: TraceGraph, seed: Seed) {
       const added = Math.max(0, Math.min(requested, source.quantityKg - existing));
       if (added <= 0.000001) continue;
       quantities.set(source.id, existing + added);
+      usedLinks.set(edge.id, (usedLinks.get(edge.id) ?? 0) + added);
       depths.set(source.id, Math.max(depths.get(source.id) || 0, current.depth + 1));
       const sourceMethods = methods.get(source.id) || new Set<string>();
       for (const method of methods.get(destination.id) || []) sourceMethods.add(method);
@@ -226,6 +228,14 @@ export function calculateTraceBack(graph: TraceGraph, seed: Seed) {
     queryQuantityKg: round(queryQuantityKg),
     tracedLots,
     sourceLots,
+    links: graph.edges
+      .filter((edge) => usedLinks.has(edge.id))
+      .map((edge) => ({
+        id: edge.id,
+        from: edge.sourceLotId,
+        to: edge.destinationLotId,
+        inputKg: round(usedLinks.get(edge.id)!),
+      })),
     exactness: tracedLots.some((lot) => lot.allocationConfidence === 'estimated')
       ? 'estimated'
       : 'declared',
@@ -256,6 +266,7 @@ export function calculateTraceForward(graph: TraceGraph, seeds: Seed[]) {
       edges.reduce((sum, edge) => sum + edge.allocatedInputKg, 0),
     );
   const equivalent = new Map<string, number>();
+  const followedLinks = new Set<string>();
   const recallQuantity = new Map<string, number>();
   const depths = new Map<string, number>();
   const methods = new Map<string, Set<string>>();
@@ -293,6 +304,7 @@ export function calculateTraceForward(graph: TraceGraph, seeds: Seed[]) {
       const added = Math.max(0, Math.min(destinationDelta, destination.quantityKg - existing));
       if (added <= 0.000001) continue;
       equivalent.set(destination.id, existing + added);
+      followedLinks.add(edge.id);
       // Any suspect contribution to a commingled descendant puts the entire
       // destination lot in recall scope, even though equivalent quantity stays precise.
       recallQuantity.set(destination.id, destination.quantityKg);
@@ -369,6 +381,14 @@ export function calculateTraceForward(graph: TraceGraph, seeds: Seed[]) {
     })),
     impactedLots,
     leafLots,
+    links: graph.edges
+      .filter((edge) => followedLinks.has(edge.id))
+      .map((edge) => ({
+        id: edge.id,
+        from: edge.sourceLotId,
+        to: edge.destinationLotId,
+        inputKg: edge.allocatedInputKg,
+      })),
     impactedDistributions,
     recipients,
     totals: {
