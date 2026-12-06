@@ -1,6 +1,6 @@
 import { FinishedSetup, list, type SpecChoice } from './FinishedProducts';
 import { useEffect, useState } from 'react';
-import { api } from '../../api/http';
+import { api, ApiError } from '../../api/http';
 
 type Holding = {
   id: string;
@@ -26,6 +26,7 @@ const steps = ['Choose what to make', 'Add what you used', 'Check weights and sa
 type Selection = Record<string, { holding: Holding; kg: string }>;
 type Declarations = Record<string, { name: string; allergens: string; confirmed: boolean }>;
 type Draft = {
+  step: number;
   specId: string;
   selected: Selection;
   declarations: Declarations;
@@ -56,7 +57,14 @@ export default function ProductionForm({
 }) {
   const draftKey = `bettertrade.production.draft.v1.${draftOwner}`;
   const [initialDraft] = useState(() => readDraft(draftKey));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => {
+    if (initialDraft.step === 1 || initialDraft.step === 2) return initialDraft.step;
+    return initialDraft.reference &&
+      initialDraft.output &&
+      Object.keys(initialDraft.selected ?? {}).length
+      ? 2
+      : 0;
+  });
   const [tab, setTab] = useState('Overview');
   const [declarations, setDeclarations] = useState<Declarations>(initialDraft.declarations ?? {});
   const [specs, setSpecs] = useState<SpecChoice[]>([]);
@@ -124,6 +132,7 @@ export default function ProductionForm({
         localStorage.setItem(
           draftKey,
           JSON.stringify({
+            step,
             specId: finishedSpecId,
             selected,
             declarations,
@@ -141,6 +150,7 @@ export default function ProductionForm({
   }, [
     draftKey,
     draftExists,
+    step,
     finishedSpecId,
     selected,
     declarations,
@@ -212,7 +222,14 @@ export default function ProductionForm({
       }
       onCreated(result.batchId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to record production.');
+      if (err instanceof ApiError && err.status >= 500) {
+        const support = err.requestId ? ` Error reference ${err.requestId}.` : '';
+        setError(
+          `The server could not confirm the save. Your draft is still here. Reopen Production and check Recently made before trying again.${support}`,
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to record production.');
+      }
     } finally {
       setBusy(false);
     }
@@ -220,7 +237,7 @@ export default function ProductionForm({
   return (
     <div className="space-y-4">
       <nav aria-label="Production sections" className="flex flex-wrap gap-2">
-        {['Overview', 'Ingredients', 'Recipes', 'Record batch'].map((section) => (
+        {['Overview', 'Recipes', 'Ingredients', 'Record batch'].map((section) => (
           <button
             key={section}
             type="button"
@@ -236,15 +253,28 @@ export default function ProductionForm({
         <section className="space-y-5 rounded-xl border border-border p-5">
           <div>
             <h2 className="text-xl font-semibold">
-              {draftExists ? 'Pick up where you left off' : 'Make a new batch'}
+              {draftExists ? 'Pick up where you left off' : 'Make a batch'}
             </h2>
             <p className="text-sm text-muted">
-              Choose what you made, add what you used, then check the weight.
+              To mix ingredients, start with a recipe, check what you have, then record the batch.
             </p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => setTab('Record batch')}>
-            {draftExists ? 'Continue batch draft' : 'Start a batch'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setTab(draftExists ? 'Record batch' : 'Recipes')}
+            >
+              {draftExists ? 'Continue batch draft' : 'Start with a recipe'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setTab(draftExists ? 'Recipes' : 'Record batch')}
+            >
+              {draftExists ? 'Go to recipes' : 'Record a batch without a recipe'}
+            </button>
+          </div>
           {recent.length > 0 && (
             <div>
               <h3 className="font-semibold">Recently made</h3>
@@ -261,14 +291,21 @@ export default function ProductionForm({
           )}
         </section>
       )}
+      {tab === 'Recipes' && specs.length > 0 && (
+        <button type="button" className="btn" onClick={() => setTab('Ingredients')}>
+          I already have a recipe · check ingredients
+        </button>
+      )}
+      {tab === 'Ingredients' && (
+        <button type="button" className="btn" onClick={() => setTab('Record batch')}>
+          My ingredients are ready · record batch
+        </button>
+      )}
       {(tab === 'Ingredients' || tab === 'Recipes') && (
         <FinishedSetup
           key={tab}
           initialMode={tab === 'Ingredients' ? 'intake' : 'spec'}
-          onRecordBatch={() => {
-            setStep(0);
-            setTab('Record batch');
-          }}
+          onNext={() => setTab(tab === 'Recipes' ? 'Ingredients' : 'Record batch')}
           onSaved={() => setFilters((current) => ({ ...current, attempt: current.attempt + 1 }))}
         />
       )}

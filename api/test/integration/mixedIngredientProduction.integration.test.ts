@@ -220,7 +220,7 @@ it.each([
     lot: 'GINGER-01',
     country: 'GH',
     allergens: [],
-    recipe: 'Sobolo',
+    recipe: 'Hibiscus-Ginger drink',
     code: '2202',
   },
 ])(
@@ -234,7 +234,10 @@ it.each([
       client.release();
     }
     const supplier = await login(accounts.supplier.email);
-    const productRef = scenario.crop === 'hibiscus' ? 'SOBOLO-01' : 'CW-01';
+    const isSobolo = scenario.crop === 'hibiscus';
+    const productRef = isSobolo ? 'SOBOLO-01' : 'CW-01';
+    const harvestGrams = isSobolo ? 20000 : 80000;
+    const supplierGrams = isSobolo ? 5000 : 20000;
     const farm = await supplier.post('/farms', {
       name: scenario.farmName,
       country: 'GH',
@@ -294,20 +297,20 @@ it.each([
       productCode: scenario.code,
       market: 'Synthetic test',
       ingredients: [scenario.harvestName, scenario.bought],
-      ingredientGrams: [80000, 20000],
+      ingredientGrams: [harvestGrams, supplierGrams],
       allergens: scenario.allergens,
     });
     expect(spec.status).toBe(201);
     const payload = {
-      reference: `${productRef}-BLEND`,
+      reference: isSobolo ? 'SOBOLO-02' : `${productRef}-BLEND`,
       finishedSpecId: spec.body.id,
       productCode: scenario.code,
       eventType: 'blend',
-      outputGrams: 100000,
+      outputGrams: harvestGrams + supplierGrams,
       lossGrams: 0,
       inputs: [
-        { holdingId: cocoa.body.holding_id, grams: 80000 },
-        { holdingId: walnut.body.holdingId, grams: 20000 },
+        { holdingId: cocoa.body.holding_id, grams: harvestGrams },
+        { holdingId: walnut.body.holdingId, grams: supplierGrams },
       ],
     };
     const blocked = await supplier.post('/production/events', payload);

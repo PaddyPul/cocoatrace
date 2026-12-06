@@ -72,6 +72,12 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
           });
         case '/api/production/events':
           submissions.push(route.request().postDataJSON());
+          if (submissions.length === 1)
+            return route.fulfill({
+              status: 500,
+              headers: { 'x-request-id': 'production-test-error' },
+              json: { error: 'Internal server error' },
+            });
           return route.fulfill({ status: 201, json: { batchId: 'finished' } });
         default:
           return route.fulfill({ status: 404, json: { message: 'Unrelated fixture' } });
@@ -82,6 +88,14 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
   await expect(page).toHaveURL(/\/batches$/);
   await page.getByRole('button', { name: 'Record production' }).click();
   await expect(page.getByRole('dialog', { name: 'Record production' })).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'Production sections' }).getByRole('button'),
+  ).toHaveText(['Overview', 'Recipes', 'Ingredients', 'Record batch']);
+  await page.getByRole('button', { name: 'Start with a recipe' }).click();
+  await expect(page.getByRole('button', { name: 'Recipes', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Record batch', exact: true }).click();
   await page.getByLabel('What are you making?').selectOption('recipe');
   await expect(page.getByLabel('Choose an ingredient to add')).toBeHidden();
@@ -100,13 +114,19 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
   await page.reload();
   await page.getByRole('button', { name: 'Record production' }).click();
   await page.getByRole('button', { name: 'Continue batch draft' }).click();
-  await page.getByRole('button', { name: 'Next · add ingredients' }).click();
-  await page.getByRole('button', { name: 'Next · check weights' }).click();
+  await expect(page.getByRole('heading', { name: 'Check weights and save' })).toBeVisible();
   await expect(page.getByLabel('Batch name or number')).toHaveValue('CW-BLEND-01');
   await expect(save).toBeEnabled();
   await save.click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Error reference production-test-error' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Batch name or number')).toHaveValue('CW-BLEND-01');
+  await save.click();
   await expect(page).toHaveURL(/\/batches\/finished$/);
-  expect(submissions).toEqual([
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]).toEqual(submissions[1]);
+  expect(submissions.slice(1)).toEqual([
     expect.objectContaining({
       outputGrams: 100000,
       lossGrams: 0,

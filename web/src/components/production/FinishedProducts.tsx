@@ -33,11 +33,11 @@ function fields(labels: Record<string, string>) {
 
 export function FinishedSetup({
   onSaved,
-  onRecordBatch,
+  onNext,
   initialMode,
 }: {
   onSaved: () => void;
-  onRecordBatch: () => void;
+  onNext: () => void;
   initialMode?: 'intake' | 'spec';
 }) {
   const [mode, setMode] = useState<'intake' | 'spec' | undefined>(initialMode);
@@ -122,8 +122,8 @@ export function FinishedSetup({
       {!mode && (
         <div className="space-y-3 rounded-xl border border-border p-5">
           {message && <p role="status">{message}</p>}
-          <button type="button" className="btn btn-primary" onClick={onRecordBatch}>
-            Go to record batch
+          <button type="button" className="btn btn-primary" onClick={onNext}>
+            {initialMode === 'spec' ? 'Next · check ingredients' : 'Next · record batch'}
           </button>
           <button
             type="button"
