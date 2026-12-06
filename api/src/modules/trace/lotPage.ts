@@ -1,3 +1,4 @@
+import { freeHoldingKgSql } from '../../services/holdingStockSql';
 import { createHash } from 'node:crypto';
 import { ValidationError } from '../../errors';
 import { activeBatchRecallSql } from '../recall/safety';
@@ -25,6 +26,7 @@ interface LotRow {
   source_label: string | null;
   downstream_lot_count: number;
   distribution_count: number;
+  free_stock_kg?: string | null;
 }
 type Execute = (sql: string, params: unknown[]) => Promise<{ rows: LotRow[] }>;
 
@@ -107,6 +109,12 @@ export async function readLotPage(
       COALESCE(fp.plot_code,op.evidence->>'plotCode',origin.plot_id)),''),b.source_region,b.source_country) AS source_label,
     (SELECT COUNT(*)::int FROM lot_genealogy_edges e WHERE e.source_lot_id=ml.id) AS downstream_lot_count,
     (SELECT COUNT(*)::int FROM lot_distributions d WHERE d.lot_id=ml.id) AS distribution_count
+    ,(SELECT SUM(CASE WHEN h.status='available' AND ml.status='available'
+       AND NOT (${activeBatchRecallSql('ml.batch_id')})
+       AND NOT EXISTS (SELECT 1 FROM recall_safety_holds rh JOIN recall_notices rn ON rn.id=rh.recall_id
+         WHERE rh.entity_type='lot' AND rh.entity_id=ml.id AND rn.status='active')
+       THEN GREATEST(${freeHoldingKgSql},0) ELSE 0 END)
+       FROM batch_holdings h WHERE h.batch_id=ml.batch_id AND h.holder_organization_id=$1) AS free_stock_kg
     FROM page ml JOIN organizations o ON o.id=ml.owner_organization_id
     LEFT JOIN harvest_batches b ON b.id=ml.batch_id LEFT JOIN farms f ON f.id=b.farm_id
     LEFT JOIN origin_lots origin ON origin.lot_id=ml.id
@@ -140,6 +148,7 @@ export async function readLotPage(
       sourceLabel: row.source_label,
       downstreamLotCount: row.downstream_lot_count,
       distributionCount: row.distribution_count,
+      freeStockKg: row.free_stock_kg == null ? undefined : Number(row.free_stock_kg),
     })),
     nextCursor: hasMore
       ? Buffer.from(

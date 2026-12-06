@@ -1,3 +1,5 @@
+import { freeHoldingKgSql } from '../../services/holdingStockSql';
+import { activeBatchRecallSql } from '../recall/safety';
 import { Request, Response } from 'express';
 import { AppError, ValidationError } from '../../errors';
 import { Actor, hasExplicitPermission } from '../../services/resourcePolicy';
@@ -28,7 +30,25 @@ const batchSelect = `SELECT b.*,f.name AS farm_name,f.region,f.country,o.name AS
   ARRAY(SELECT p.plot_code FROM farm_plots p WHERE p.farm_id=b.farm_id AND p.id=ANY(b.plot_ids)
     ORDER BY p.plot_code) AS plot_codes,
   (SELECT COALESCE(SUM(h.quantity_kg),0) FROM batch_holdings h
-   WHERE h.batch_id=b.id AND h.holder_organization_id=$1::uuid AND h.status='available') AS held_available_kg`;
+   WHERE h.batch_id=b.id AND h.holder_organization_id=$1::uuid AND h.status='available') AS held_available_kg,
+  CASE
+    WHEN NOT EXISTS (SELECT 1 FROM batch_holdings h WHERE h.batch_id=b.id
+      AND h.holder_organization_id=$1::uuid AND h.status='available') THEN 'no_stock'
+    WHEN ${activeBatchRecallSql('b.id')} THEN 'recalled'
+    WHEN EXISTS (SELECT 1 FROM finished_batch_releases r WHERE r.batch_id=b.id
+      AND r.released_at IS NULL) THEN 'needs_release'
+    WHEN NOT EXISTS (SELECT 1 FROM material_lots ml WHERE ml.batch_id=b.id
+      AND ml.owner_organization_id=$1::uuid AND (
+        EXISTS (SELECT 1 FROM origin_lots ol WHERE ol.lot_id=ml.id AND ol.seller_id=$1::uuid)
+        OR (cardinality(b.plot_ids)=1 AND EXISTS (
+          SELECT 1 FROM farm_plots p WHERE p.id=b.plot_ids[1] AND p.farm_id=b.farm_id
+        ))
+      )) THEN 'needs_source'
+    WHEN NOT EXISTS (SELECT 1 FROM batch_holdings h WHERE h.batch_id=b.id
+      AND h.holder_organization_id=$1::uuid AND h.status='available'
+      AND (${freeHoldingKgSql})>0) THEN 'committed'
+    ELSE 'ready'
+  END AS production_readiness`;
 // Exact option lookup shares the list boundary, rather than the broader detail policy.
 export async function sourceOptionById(
   execute: Execute,

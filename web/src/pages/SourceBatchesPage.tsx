@@ -25,6 +25,14 @@ const activities: Record<string, string> = {
   repack: 'Repack',
   unknown: 'Unknown',
 };
+const readiness: Record<string, string> = {
+  ready: 'Ready to use',
+  no_stock: 'No stock available here',
+  recalled: 'On recall hold',
+  needs_release: 'Release this batch first',
+  needs_source: 'Source or field plot missing',
+  committed: 'Stock listed or reserved',
+};
 function Err({ msg }: { msg: string }) {
   return <p role="alert">{msg}</p>;
 }
@@ -192,7 +200,12 @@ export default function BatchesPage() {
         <button type="button" className="btn mb-4" onClick={() => setShowProduction(false)}>
           Back to batches
         </button>
-        <ProductionForm onCreated={(batchId) => navigate(`/batches/${batchId}`)} />
+        <ProductionForm
+          key={`${user?.organizationId}.${user?.id}`}
+          draftOwner={`${user?.organizationId}.${user?.id}`}
+          onViewBatch={(batchId) => navigate(`/batches/${batchId}`)}
+          onCreated={(batchId) => navigate(`/batches/${batchId}`)}
+        />
       </Layout>
     );
 
@@ -262,6 +275,7 @@ export default function BatchesPage() {
                 <th>Recorded date</th>
                 <th>Batch / available holdings (kg)</th>
                 <th>Grade</th>
+                {canDo('batch.create') && <th>Use in production</th>}
                 <th>Status</th>
                 <th></th>
               </tr>
@@ -311,6 +325,9 @@ export default function BatchesPage() {
                       {Number(b.held_available_kg ?? 0).toLocaleString()}
                     </td>
                     <td>{b.grade || '—'}</td>
+                    {canDo('batch.create') && (
+                      <td>{readiness[b.production_readiness ?? ''] ?? 'Unknown'}</td>
+                    )}
                     <td>
                       <StatusBadge status={b.organic_claim_status} />
                     </td>

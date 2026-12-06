@@ -293,8 +293,8 @@ INSERT INTO material_lots (id, lot_code, lot_type, batch_id, product_name, quant
   ('14141414-1414-1414-1414-141414141402', 'GH-2026-0917', 'source', '77777777-7777-7777-7777-777777777003', 'Cocoa beans', 6000, '11111111-1111-1111-1111-111111111005', 'recalled', '2026-06-12 08:00:00+00'),
   ('14141414-1414-1414-1414-141414141403', 'NL-LIQUOR-2026-0820', 'production', NULL, 'Cocoa liquor', 4000, '11111111-1111-1111-1111-111111111005', 'consumed', '2026-08-20 09:00:00+00'),
   ('14141414-1414-1414-1414-141414141404', 'NL-BUTTER-2026-0821', 'production', NULL, 'Cocoa butter', 1200, '11111111-1111-1111-1111-111111111005', 'available', '2026-08-21 09:00:00+00'),
-  ('14141414-1414-1414-1414-141414141405', 'NL-CHOCO-2026-A', 'packaging', NULL, 'Dark chocolate 70%', 1800, '11111111-1111-1111-1111-111111111005', 'recalled', '2026-08-25 11:00:00+00'),
-  ('14141414-1414-1414-1414-141414141406', 'NL-CHOCO-2026-B', 'packaging', NULL, 'Dark chocolate 70%', 1700, '11111111-1111-1111-1111-111111111005', 'recalled', '2026-08-25 14:00:00+00')
+  ('14141414-1414-1414-1414-141414141405', 'NL-CHOCO-2026-A', 'packaging', NULL, 'Demo chocolate', 1800, '11111111-1111-1111-1111-111111111005', 'recalled', '2026-08-25 11:00:00+00'),
+  ('14141414-1414-1414-1414-141414141406', 'NL-CHOCO-2026-B', 'packaging', NULL, 'Demo chocolate', 1700, '11111111-1111-1111-1111-111111111005', 'recalled', '2026-08-25 14:00:00+00')
 ON CONFLICT (id) DO UPDATE SET lot_code=EXCLUDED.lot_code,batch_id=EXCLUDED.batch_id,
   product_name=EXCLUDED.product_name,quantity_kg=EXCLUDED.quantity_kg,
   owner_organization_id=EXCLUDED.owner_organization_id,status=EXCLUDED.status,
@@ -302,8 +302,8 @@ ON CONFLICT (id) DO UPDATE SET lot_code=EXCLUDED.lot_code,batch_id=EXCLUDED.batc
 
 INSERT INTO transformation_events (id, event_code, event_type, facility_organization_id, occurred_at, notes) VALUES
   ('15151515-1515-1515-1515-151515151501', 'BLEND-RTM-2026-0820', 'blend', '11111111-1111-1111-1111-111111111005', '2026-08-20 09:00:00+00', 'Declared source allocation for cocoa liquor'),
-  ('15151515-1515-1515-1515-151515151502', 'PRESS-RTM-2026-0821', 'process', '11111111-1111-1111-1111-111111111005', '2026-08-21 09:00:00+00', 'Cocoa butter press run'),
-  ('15151515-1515-1515-1515-151515151503', 'PACK-RTM-2026-0825', 'package', '11111111-1111-1111-1111-111111111005', '2026-08-25 10:00:00+00', 'Two finished packaging lots')
+  ('15151515-1515-1515-1515-151515151502', 'PRESS-RTM-2026-0821', 'process', '11111111-1111-1111-1111-111111111005', '2026-08-21 09:00:00+00', 'Synthetic press run: 1,500 kg beans used, 1,200 kg butter and 300 kg processing loss'),
+  ('15151515-1515-1515-1515-151515151503', 'PACK-RTM-2026-0825', 'package', '11111111-1111-1111-1111-111111111005', '2026-08-25 10:00:00+00', 'Synthetic pack run: 2,000 kg liquor used for lot A (1,800 kg packed, 200 kg loss); 1,900 kg used for lot B (1,700 kg packed, 200 kg loss)')
 ON CONFLICT (id) DO UPDATE SET event_code=EXCLUDED.event_code,event_type=EXCLUDED.event_type,
   facility_organization_id=EXCLUDED.facility_organization_id,
   occurred_at=EXCLUDED.occurred_at,notes=EXCLUDED.notes;

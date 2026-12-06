@@ -68,7 +68,9 @@ export default function BatchJourney({
           <p className="mt-3 text-sm text-text-secondary">
             Recorded batch weight · {kg(batch.quantityKg)}
             {usedAtNextStep !== undefined && ` · Used in linked production ${kg(usedAtNextStep)}`}.
-            Check Inventory for current holdings.
+            {batch.freeStockKg === undefined
+              ? ' Stock available to your workspace is unknown.'
+              : ` Available in your workspace when the batches were loaded · ${kg(batch.freeStockKg)}.`}
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-border bg-surface-darker p-4">

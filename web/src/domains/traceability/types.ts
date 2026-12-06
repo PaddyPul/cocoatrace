@@ -1,4 +1,5 @@
 export interface MaterialLot {
+  freeStockKg?: number;
   id: string;
   lotCode: string;
   lotType: 'source' | 'production' | 'packaging';

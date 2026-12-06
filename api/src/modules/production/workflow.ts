@@ -1,3 +1,4 @@
+import { freeHoldingKgSql } from '../../services/holdingStockSql';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -55,6 +56,7 @@ type Holding = {
   external_id: string | null;
   recorded_activity: OriginActivity | null;
   component_spec: FinishedSpec | null;
+  component_spec_id: string | null;
   product_name: string;
   batch_kg: string;
   harvest_date: string;
@@ -71,7 +73,7 @@ type Holding = {
 };
 
 const stockFields = `h.id,h.batch_id,h.quantity_kg,h.warehouse_location,b.crop,
-  ml.id AS lot_id,ml.product_name,origin.external_id,origin.activity AS recorded_activity,spec.specification AS component_spec,b.quantity_kg AS batch_kg,
+  ml.id AS lot_id,ml.product_name,origin.external_id,origin.activity AS recorded_activity,spec.specification AS component_spec,spec.id AS component_spec_id,b.quantity_kg AS batch_kg,
   b.harvest_date::text,b.plot_ids,plot.id AS plot_id,plot.plot_code,f.name AS farm_name,f.country,
   plot.area_hectares AS hectares,plot.gps_lat AS lat,plot.gps_lng AS lng,b.source_name,b.source_country
 `;
@@ -87,16 +89,20 @@ const stockScope = `FROM batch_holdings h JOIN harvest_batches b ON b.id=h.batch
     AND (origin.lot_id IS NOT NULL OR (cardinality(b.plot_ids)=1 AND plot.id IS NOT NULL))`;
 
 export async function productionStock(sellerId: string, search: string) {
-  const free = `h.quantity_kg
-    - COALESCE((SELECT SUM(l.available_quantity_kg) FROM listings l
-       WHERE l.holding_id=h.id AND l.active AND (l.expires_at IS NULL OR l.expires_at>clock_timestamp())),0)
-    - COALESCE((SELECT SUM(t.quantity_kg) FROM custody_transfers t WHERE t.holding_id=h.id AND t.status='requested'),0)`;
   const { rows } = await query<Holding & { free_kg: string }>(
-    `SELECT (${free}) AS free_kg,${stockFields} ${stockScope}
-      AND (${free})>0 AND NOT (${activeBatchRecallSql('h.batch_id')})
+    `SELECT (${freeHoldingKgSql}) AS free_kg,${stockFields} ${stockScope}
+      AND (${freeHoldingKgSql})>0 AND NOT (${activeBatchRecallSql('h.batch_id')})
       AND ($2='' OR strpos(lower(concat_ws(' ',b.crop,f.name,b.source_name,h.batch_id,plot.plot_code,origin.activity->'supplierIntake'->>'ingredient',origin.activity->'supplierIntake'->>'supplierLot')),lower($2))>0)
       ORDER BY h.created_at DESC,h.id LIMIT 101`,
     [sellerId, search],
+  );
+  const recent = await query<{ id: string; name: string }>(
+    `SELECT b.id, concat_ws(' · ', b.crop, ol.activity->>'reference') AS name
+     FROM origin_lots ol JOIN material_lots ml ON ml.id=ol.lot_id
+     JOIN harvest_batches b ON b.id=ml.batch_id
+     WHERE ol.seller_id=$1 AND b.current_holder_id=$1 AND ol.activity->>'kind'='process'
+     ORDER BY ml.produced_at DESC NULLS LAST, b.id DESC LIMIT 5`,
+    [sellerId],
   );
   return {
     items: rows.slice(0, 100).map((row) => ({
@@ -121,6 +127,7 @@ export async function productionStock(sellerId: string, search: string) {
       ),
     })),
     hasMore: rows.length > 100,
+    recent: recent.rows,
   };
 }
 
@@ -228,9 +235,16 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
     const declarations = new Map(
       data.inputs.map((input) => [input.holdingId, input.harvestDeclaration]),
     );
-    if (spec) {
-      if (!['blend', 'process'].includes(data.eventType) || spec.productCode !== data.productCode)
-        throw new ConflictError('Use a transformation and the finished product classification.');
+    const packing = data.eventType === 'package' || data.eventType === 'repack';
+    if (spec && spec.productCode !== data.productCode)
+      throw new ConflictError('Use the product code from the selected recipe.');
+    if (spec && packing) {
+      if (rows.some((row) => row.component_spec_id !== data.finishedSpecId))
+        throw new ConflictError('Choose released batches made with this exact recipe version.');
+      if (data.lossGrams !== 0)
+        throw new ConflictError('Record any ingredient loss before packing or repacking.');
+    }
+    if (spec && !packing) {
       verifyActualIngredients(
         spec,
         rows.map((row) => {
