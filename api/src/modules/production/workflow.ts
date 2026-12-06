@@ -326,19 +326,9 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
       rows: [batch],
     } = await client.query<{ id: string }>(
       `INSERT INTO harvest_batches(id,crop,harvest_date,quantity_kg,current_holder_id,source_mode,source_name,source_country)
-       VALUES($1,$2,CURRENT_DATE,$3,$4,'direct_inventory',$5,$6) RETURNING id`,
-      [
-        outputId,
-        spec?.name ?? first.crop,
-        data.outputGrams / 1000,
-        sellerId,
-        data.reference,
-        rows.every(
-          (row) => (row.country ?? row.source_country) === (first.country ?? first.source_country),
-        )
-          ? (first.country ?? first.source_country)
-          : null,
-      ],
+       VALUES($1,$2,CURRENT_DATE,$3,$4,'direct_inventory',$5,
+         (SELECT jurisdiction FROM organizations WHERE id=$4)) RETURNING id`,
+      [outputId, spec?.name ?? first.crop, data.outputGrams / 1000, sellerId, data.reference],
     );
     await client.query('UPDATE material_lots SET batch_id=$2 WHERE id=$1', [outputLotId, batch.id]);
     await client.query(

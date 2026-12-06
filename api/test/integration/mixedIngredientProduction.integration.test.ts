@@ -417,3 +417,63 @@ it.each([
     }
   },
 );
+
+it('records a recipe batch whose reusable ingredient lots come from different countries', async () => {
+  const client = await getClient();
+  let accounts;
+  try {
+    accounts = await createOriginAccounts(client);
+  } finally {
+    client.release();
+  }
+  const supplier = await login(accounts.supplier.email);
+  const receive = (ingredient: string, supplierLot: string, country: string, grams: number) =>
+    supplier.post('/production/supplier-intakes', {
+      ingredient,
+      supplier: `${ingredient} supplier`,
+      supplierLot,
+      country,
+      grams,
+      evidenceReference: `${supplierLot} delivery note`,
+      allergens: [],
+      plotEvidenceRequired: false,
+    });
+  const ginger = await receive('Dried ginger', 'GT-GINGER-01', 'GH', 4000);
+  const tea = await receive('Black tea', 'GT-TEA-01', 'KE', 1000);
+  expect(ginger.status).toBe(201);
+  expect(tea.status).toBe(201);
+  const spec = await supplier.post('/production/specifications', {
+    productRef: 'GINGER-TEA',
+    version: '1',
+    name: 'Mixed Ginger Tea',
+    productCode: '0902',
+    market: 'Regression test',
+    ingredients: ['Dried ginger', 'Black tea'],
+    ingredientGrams: [4000, 1000],
+    allergens: [],
+  });
+  expect(spec.status).toBe(201);
+  const run = await supplier.post('/production/events', {
+    reference: 'GT-MIX-01',
+    finishedSpecId: spec.body.id,
+    productCode: '0902',
+    eventType: 'blend',
+    outputGrams: 5000,
+    lossGrams: 0,
+    inputs: [
+      { holdingId: ginger.body.holdingId, grams: 4000 },
+      { holdingId: tea.body.holdingId, grams: 1000 },
+    ],
+  });
+  expect(run.status, JSON.stringify(run.body)).toBe(201);
+  const output = await query(
+    `SELECT b.source_country=o.jurisdiction AS processing_country_matches,
+       COUNT(edge.source_lot_id)::int AS input_lots
+     FROM harvest_batches b JOIN material_lots ml ON ml.batch_id=b.id
+     JOIN lot_genealogy_edges edge ON edge.destination_lot_id=ml.id
+     JOIN organizations o ON o.id=b.current_holder_id
+     WHERE b.id=$1 GROUP BY b.source_country,o.jurisdiction`,
+    [run.body.batchId],
+  );
+  expect(output.rows).toEqual([{ processing_country_matches: true, input_lots: 2 }]);
+});

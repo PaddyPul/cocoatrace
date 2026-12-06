@@ -20,6 +20,7 @@ const types = [
   ['repack', 'Repack'],
 ] as const;
 const grams = (kg: string) => (/^\d+(\.\d{1,3})?$/.test(kg) ? Math.round(Number(kg) * 1000) : NaN);
+const ingredientKey = (value: string) => value.trim().toLowerCase();
 
 const steps = ['Choose what to make', 'Add what you used', 'Check weights and save'] as const;
 
@@ -83,6 +84,7 @@ export default function ProductionForm({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deliveryIngredient, setDeliveryIngredient] = useState('');
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -117,6 +119,34 @@ export default function ProductionForm({
   }, [filters]);
 
   const entries = Object.values(selected);
+  const selectedSpec = specs.find(({ id }) => id === finishedSpecId)?.specification;
+  const chooseRecipe = (id: string) => {
+    const spec = specs.find((item) => item.id === id);
+    setFinishedSpecId(id);
+    if (!spec) return;
+    if (id !== finishedSpecId) {
+      setSelected({});
+      setDeclarations({});
+      setStep(1);
+    }
+    setCode(spec.specification.productCode);
+    setEventType('blend');
+  };
+  const chooseRecipeLot = (ingredient: string, requiredGrams: number, holdingId: string) => {
+    const previous = Object.fromEntries(
+      Object.entries(selected).filter(
+        ([, value]) =>
+          ingredientKey(value.holding.ingredient ?? value.holding.crop) !==
+          ingredientKey(ingredient),
+      ),
+    );
+    const holding = stock.find(({ id }) => id === holdingId);
+    setSelected(
+      holding
+        ? { ...previous, [holding.id]: { holding, kg: String(requiredGrams / 1000) } }
+        : previous,
+    );
+  };
   const draftExists = !!(
     reference ||
     finishedSpecId ||
@@ -292,20 +322,124 @@ export default function ProductionForm({
         </section>
       )}
       {tab === 'Recipes' && specs.length > 0 && (
-        <button type="button" className="btn" onClick={() => setTab('Ingredients')}>
-          I already have a recipe · check ingredients
-        </button>
+        <section className="space-y-3 rounded-xl border border-border p-5">
+          <h2 className="text-xl font-semibold">Choose a recipe</h2>
+          <div className="space-y-2">
+            {specs.map(({ id, specification }) => (
+              <button
+                key={id}
+                type="button"
+                className={id === finishedSpecId ? 'btn btn-primary' : 'btn'}
+                onClick={() => chooseRecipe(id)}
+              >
+                {specification.name} · version {specification.version}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!selectedSpec}
+            onClick={() => setTab('Ingredients')}
+          >
+            Next · choose ingredient lots
+          </button>
+        </section>
       )}
-      {tab === 'Ingredients' && (
-        <button type="button" className="btn" onClick={() => setTab('Record batch')}>
-          My ingredients are ready · record batch
-        </button>
+      {tab === 'Ingredients' && selectedSpec && (
+        <section className="space-y-3 rounded-xl border border-border p-5">
+          <div>
+            <h2 className="text-xl font-semibold">Ingredients for {selectedSpec.name}</h2>
+            <p className="text-sm text-muted">
+              Choose the exact reusable lot for every recipe line.
+            </p>
+          </div>
+          {selectedSpec.ingredients.map((ingredient, index) => {
+            const requiredGrams = selectedSpec.ingredientGrams[index];
+            const matches = stock.filter(
+              (holding) =>
+                ingredientKey(holding.ingredient ?? holding.crop) === ingredientKey(ingredient),
+            );
+            const selectedLot = entries.find(
+              ({ holding }) =>
+                ingredientKey(holding.ingredient ?? holding.crop) === ingredientKey(ingredient),
+            )?.holding.id;
+            return (
+              <div
+                key={`${ingredient}-${index}`}
+                className="space-y-2 rounded border border-border p-3"
+              >
+                <p className="font-semibold">
+                  {ingredient} · {requiredGrams / 1000} kg required
+                </p>
+                <label className="block">
+                  Existing lot
+                  <select
+                    className="form-select"
+                    value={selectedLot ?? ''}
+                    onChange={(event) =>
+                      chooseRecipeLot(ingredient, requiredGrams, event.target.value)
+                    }
+                  >
+                    <option value="">Choose a lot</option>
+                    {matches.map((holding) => (
+                      <option
+                        key={holding.id}
+                        value={holding.id}
+                        disabled={grams(String(holding.quantityKg)) < requiredGrams}
+                      >
+                        {holding.supplierLot ?? holding.plotCode ?? holding.batchId.slice(0, 8)} ·{' '}
+                        {holding.source} · {holding.quantityKg} kg available
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setDeliveryIngredient(ingredient)}
+                >
+                  Add a delivery for {ingredient}
+                </button>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={selectedSpec.ingredients.some(
+              (ingredient) =>
+                !entries.some(
+                  ({ holding }) =>
+                    ingredientKey(holding.ingredient ?? holding.crop) === ingredientKey(ingredient),
+                ),
+            )}
+            onClick={() => {
+              setStep(1);
+              setTab('Record batch');
+            }}
+          >
+            Next · record batch
+          </button>
+        </section>
       )}
-      {(tab === 'Ingredients' || tab === 'Recipes') && (
+      {tab === 'Ingredients' && deliveryIngredient && (
+        <FinishedSetup
+          key={`delivery-${deliveryIngredient}`}
+          initialMode="intake"
+          initialIngredient={deliveryIngredient}
+          onNext={() => setDeliveryIngredient('')}
+          onSaved={() => {
+            setDeliveryIngredient('');
+            setFilters((current) => ({ ...current, attempt: current.attempt + 1 }));
+          }}
+        />
+      )}
+      {tab === 'Recipes' && (
         <FinishedSetup
           key={tab}
-          initialMode={tab === 'Ingredients' ? 'intake' : 'spec'}
-          onNext={() => setTab(tab === 'Recipes' ? 'Ingredients' : 'Record batch')}
+          initialMode="spec"
+          onNext={() => setTab('Ingredients')}
           onSaved={() => setFilters((current) => ({ ...current, attempt: current.attempt + 1 }))}
         />
       )}
@@ -325,13 +459,10 @@ export default function ProductionForm({
               value={finishedSpecId}
               disabled={busy}
               onChange={(event) => {
-                setFinishedSpecId(event.target.value);
                 const spec = specs.find((item) => item.id === event.target.value);
                 if (!spec) setCode('');
-                if (spec) {
-                  setCode(spec.specification.productCode);
-                  setEventType('blend');
-                }
+                if (spec) chooseRecipe(event.target.value);
+                else setFinishedSpecId('');
               }}
             >
               <option value="">One ingredient · no recipe</option>

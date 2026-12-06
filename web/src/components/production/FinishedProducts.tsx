@@ -35,10 +35,12 @@ export function FinishedSetup({
   onSaved,
   onNext,
   initialMode,
+  initialIngredient,
 }: {
   onSaved: () => void;
   onNext: () => void;
   initialMode?: 'intake' | 'spec';
+  initialIngredient?: string;
 }) {
   const [mode, setMode] = useState<'intake' | 'spec' | undefined>(initialMode);
   const [recipeRows, setRecipeRows] = useState(2);
@@ -151,13 +153,21 @@ export function FinishedSetup({
             {mode === 'intake' ? (
               <>
                 {fields({
-                  ingredient: 'Ingredient name',
                   supplier: 'Supplier name',
                   supplierLot: 'Batch number on the delivery',
                   country: 'Country code (e.g. GH)',
                   weight: 'How much arrived? (kg)',
                   evidenceReference: 'Delivery note or supplier document number',
                 })}
+                <label className="block">
+                  Ingredient name
+                  <input
+                    name="ingredient"
+                    className="form-input"
+                    required
+                    defaultValue={initialIngredient}
+                  />
+                </label>
                 <details className="rounded border border-border p-3">
                   <summary>Farm details and field records</summary>
                   <label className="block">

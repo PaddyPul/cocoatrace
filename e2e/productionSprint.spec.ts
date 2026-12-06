@@ -40,7 +40,13 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
             json: [
               {
                 id: 'recipe',
-                specification: { name: 'Cocoa walnut blend', version: '1', productCode: '1806' },
+                specification: {
+                  name: 'Cocoa walnut blend',
+                  version: '1',
+                  productCode: '1806',
+                  ingredients: ['Cocoa', 'Walnut pieces'],
+                  ingredientGrams: [80000, 20000],
+                },
               },
             ],
           });
@@ -96,12 +102,14 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
     'aria-pressed',
     'true',
   );
-  await page.getByRole('button', { name: 'Record batch', exact: true }).click();
-  await page.getByLabel('What are you making?').selectOption('recipe');
-  await expect(page.getByLabel('Choose an ingredient to add')).toBeHidden();
-  await page.getByRole('button', { name: 'Next · add ingredients' }).click();
-  await page.getByLabel('Choose an ingredient to add').selectOption('cocoa');
-  await page.getByLabel('Choose an ingredient to add').selectOption('walnut');
+  await page.getByRole('button', { name: 'Cocoa walnut blend · version 1' }).click();
+  await page.getByRole('button', { name: 'Next · choose ingredient lots' }).click();
+  await expect(page.getByText('Cocoa · 80 kg required')).toBeVisible();
+  await expect(page.getByText('Walnut pieces · 20 kg required')).toBeVisible();
+  await page.getByLabel('Existing lot').nth(0).selectOption('cocoa');
+  await page.getByLabel('Existing lot').nth(1).selectOption('walnut');
+  await page.getByRole('button', { name: 'Next · record batch' }).click();
+  await expect(page.getByLabel('What are you making?')).toHaveValue('recipe');
   await page.getByLabel('Name in the recipe').fill('Cocoa');
   await page.getByRole('checkbox', { name: 'I checked the ingredient', exact: false }).check();
   await page.getByRole('button', { name: 'Next · check weights' }).click();
