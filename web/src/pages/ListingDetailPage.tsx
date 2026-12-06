@@ -282,7 +282,10 @@ export default function ListingDetailPage() {
   const sourceLocation = directInventory
     ? [listing.source_region, listing.source_country].filter(Boolean).join(' · ') ||
       'Source location not recorded'
-    : [batch?.region || listing.farm_region, batch?.country || listing.source_country]
+    : [
+        batch?.region || listing.farm_region,
+        batch?.country || listing.farm_country || listing.source_country,
+      ]
         .filter(Boolean)
         .join(' · ') || 'Source location not recorded';
   const checks = pack?.policyCheckResults || [];

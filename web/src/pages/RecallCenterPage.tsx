@@ -615,24 +615,32 @@ export default function RecallCenterPage() {
             <div className="space-y-3">
               <input
                 className="form-input"
+                aria-label="Reference code"
+                aria-required="true"
                 placeholder="Reference code *"
                 value={referenceCode}
                 onChange={(event) => setReferenceCode(event.target.value)}
               />
               <input
                 className="form-input"
+                aria-label="Public notice title"
+                aria-required="true"
                 placeholder="Public notice title *"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
               />
               <textarea
                 className="form-input min-h-20"
+                aria-label="Reason"
+                aria-required="true"
                 placeholder="Reason *"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
               />
               <textarea
                 className="form-input min-h-24"
+                aria-label="Consumer/operator instructions"
+                aria-required="true"
                 placeholder="Consumer/operator instructions *"
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
@@ -656,6 +664,7 @@ export default function RecallCenterPage() {
               </label>
               <select
                 className="form-select"
+                aria-label="Recall severity"
                 value={severity}
                 onChange={(event) => setSeverity(event.target.value as typeof severity)}
               >
@@ -671,8 +680,12 @@ export default function RecallCenterPage() {
               ) : (
                 <>
                   <div>
-                    <div className="form-label">Suspect lot *</div>
+                    <label className="form-label" htmlFor="recall-suspect-lot">
+                      Suspect lot *
+                    </label>
                     <select
+                      id="recall-suspect-lot"
+                      aria-required="true"
                       className="form-select"
                       value={recallLotId}
                       onChange={(event) => setRecallLotId(event.target.value)}
@@ -687,8 +700,11 @@ export default function RecallCenterPage() {
                     </select>
                   </div>
                   <div>
-                    <div className="form-label">Suspect quantity (kg)</div>
+                    <label className="form-label" htmlFor="recall-suspect-quantity">
+                      Suspect quantity (kg)
+                    </label>
                     <input
+                      id="recall-suspect-quantity"
                       className="form-input"
                       inputMode="decimal"
                       placeholder="Leave blank for the full lot"
