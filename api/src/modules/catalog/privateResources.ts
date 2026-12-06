@@ -69,6 +69,8 @@ export async function privateBatchDetail(
   const row = (
     await execute(
       `SELECT b.*, f.name as farm_name, f.farmer_organization_id, o.name as holder_name,
+            ARRAY(SELECT p.plot_code FROM farm_plots p WHERE p.farm_id=b.farm_id AND p.id=ANY(b.plot_ids)
+              ORDER BY p.plot_code) AS plot_codes,
             a.attested_at, a.provenance_hash as att_hash, a.notes as att_notes,
             c.standard as cert_standard, c.valid_to as cert_valid_to
      FROM harvest_batches b
@@ -108,7 +110,12 @@ export async function privateHoldingDetail(execute: Execute, actor: Actor, id: s
   const batch =
     (
       await execute(
-        `SELECT b.*, f.name as farm_name, o.name as holder_name
+        `SELECT b.*, f.name as farm_name, o.name as holder_name,
+       (SELECT ol.activity->>'reference' FROM origin_lots ol
+        WHERE ol.external_id=b.id::text AND ol.seller_id=b.current_holder_id AND ol.activity->>'kind'='process'
+        ORDER BY ol.lot_id LIMIT 1) AS production_reference,
+       ARRAY(SELECT p.plot_code FROM farm_plots p WHERE p.farm_id=b.farm_id AND p.id=ANY(b.plot_ids)
+              ORDER BY p.plot_code) AS plot_codes
      FROM harvest_batches b
      LEFT JOIN farms f ON f.id = b.farm_id
      JOIN organizations o ON o.id = b.current_holder_id

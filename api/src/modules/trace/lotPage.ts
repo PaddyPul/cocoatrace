@@ -91,20 +91,28 @@ export async function readLotPage(
       OR EXISTS (SELECT 1 FROM batch_holdings h JOIN sales_contracts c ON c.holding_id=h.id WHERE h.batch_id=ml.batch_id AND (c.seller_organization_id=$1 OR c.buyer_organization_id=$1))
       OR EXISTS (SELECT 1 FROM lot_distributions d WHERE d.lot_id=ml.id AND d.recipient_organization_id=$1))
       AND ($3::uuid IS NULL OR ml.id>$3::uuid)
-      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4)
+      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4 OR ml.batch_id::text=$4 OR EXISTS (
+        SELECT 1 FROM origin_lots selected WHERE selected.lot_id=ml.id AND selected.seller_id=$1
+          AND (lower(selected.activity->>'reference')=$4 OR lower(selected.activity->'supplierIntake'->>'supplierLot')=$4)
+      ))
     ORDER BY ml.id LIMIT $6
-  ) SELECT ml.id,ml.lot_code,ml.lot_type,ml.product_name,ml.quantity_kg,ml.batch_id,
+  ) SELECT ml.id,ml.lot_code,ml.lot_type,CASE WHEN origin.activity->>'kind'='process' AND ml.product_name LIKE 'Origin evidence %'
+      THEN concat_ws(' · ',b.crop,origin.activity->>'reference') ELSE ml.product_name END AS product_name,ml.quantity_kg,ml.batch_id,
     CASE WHEN ${activeBatchRecallSql('ml.batch_id')} OR EXISTS (
       SELECT 1 FROM recall_safety_holds h JOIN recall_notices r ON r.id=h.recall_id
       WHERE h.entity_type='lot' AND h.entity_id=ml.id AND r.status='active'
     ) THEN 'held' ELSE ml.status END AS status,
     ml.produced_at,ml.owner_organization_id,o.name AS owner_name,b.source_mode,
-    COALESCE('Plot '||origin.plot_id,f.name,b.source_name,b.source_region,b.source_country) AS source_label,
+    COALESCE(NULLIF(concat_ws(' · ',COALESCE(f.name,op.evidence->>'producer',b.source_name),
+      COALESCE(fp.plot_code,op.evidence->>'plotCode',origin.plot_id)),''),b.source_region,b.source_country) AS source_label,
     (SELECT COUNT(*)::int FROM lot_genealogy_edges e WHERE e.source_lot_id=ml.id) AS downstream_lot_count,
     (SELECT COUNT(*)::int FROM lot_distributions d WHERE d.lot_id=ml.id) AS distribution_count
     FROM page ml JOIN organizations o ON o.id=ml.owner_organization_id
     LEFT JOIN harvest_batches b ON b.id=ml.batch_id LEFT JOIN farms f ON f.id=b.farm_id
-    LEFT JOIN origin_lots origin ON origin.lot_id=ml.id ORDER BY ml.id`,
+    LEFT JOIN origin_lots origin ON origin.lot_id=ml.id
+    LEFT JOIN farm_plots fp ON cardinality(b.plot_ids)=1 AND fp.id=b.plot_ids[1] AND fp.farm_id=b.farm_id
+    LEFT JOIN origin_plots op ON op.seller_id=origin.seller_id AND op.external_id=origin.plot_id
+    ORDER BY ml.id`,
     [
       organizationId,
       seeAll,

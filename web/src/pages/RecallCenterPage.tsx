@@ -22,6 +22,7 @@ export default function RecallCenterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const originPlotId = searchParams.get('originPlotId') || undefined;
+  const requestedBatch = searchParams.get('batch') || '';
   const canManageRecalls = canDo('recall.manage');
   const canInvestigate = canDo('batch.read');
   const [traceError, setTraceError] = useState('');
@@ -105,9 +106,10 @@ export default function RecallCenterPage() {
 
   useEffect(() => {
     setLotCursors([undefined]);
-    setLotSearch('');
-    setLotSearchDraft('');
-  }, [user?.id]);
+    setLotSearch(requestedBatch);
+    setLotSearchDraft(requestedBatch);
+    if (requestedBatch) setTraceMode('trace-back');
+  }, [user?.id, requestedBatch]);
 
   useEffect(() => {
     let active = true;

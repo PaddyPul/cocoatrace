@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api/http';
+import { farms, type FarmPlot } from '../../api/sources';
+import FarmPicker from '../catalog/FarmPicker';
 
 export const list = (value: string) =>
   value
@@ -29,8 +31,38 @@ function fields(labels: Record<string, string>) {
   ));
 }
 
-export function FinishedSetup({ onSaved }: { onSaved: () => void }) {
-  const [mode, setMode] = useState<'intake' | 'spec'>();
+export function FinishedSetup({
+  onSaved,
+  initialMode,
+}: {
+  onSaved: () => void;
+  initialMode?: 'intake' | 'spec';
+}) {
+  const [mode, setMode] = useState<'intake' | 'spec' | undefined>(initialMode);
+  const [recipeRows, setRecipeRows] = useState(2);
+  const [farmId, setFarmId] = useState('');
+  const [plots, setPlots] = useState<FarmPlot[]>([]);
+  const [plotCursor, setPlotCursor] = useState<string | null>(null);
+  const [nextPlotCursor, setNextPlotCursor] = useState<string | null>(null);
+  const [plotError, setPlotError] = useState('');
+  useEffect(() => {
+    if (!farmId) return;
+    let active = true;
+    farms.plotsPage(farmId, { limit: '50', ...(plotCursor ? { cursor: plotCursor } : {}) }).then(
+      (result) => {
+        if (!active) return;
+        setPlots((previous) => (plotCursor ? [...previous, ...result.items] : result.items));
+        setNextPlotCursor(result.nextCursor);
+        setPlotError('');
+      },
+      () => {
+        if (active) setPlotError('Could not load plots for this farm.');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [farmId, plotCursor]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -54,10 +86,15 @@ export function FinishedSetup({ onSaved }: { onSaved: () => void }) {
           allergens: list(get('allergens')),
           plotEvidenceRequired: data.has('plotRequired'),
           ...(plot ? { plot: JSON.parse(plot) } : {}),
+          ...(get('sourcePlotId') ? { sourcePlotId: get('sourcePlotId') } : {}),
         });
-        setMessage('Ingredient lot received.');
+        setMessage(
+          data.has('plotRequired') && !plot && !get('sourcePlotId')
+            ? 'Ingredient lot received. Required plot evidence is still missing.'
+            : 'Ingredient lot received.',
+        );
       } else {
-        const ingredients = list(get('ingredients'));
+        const ingredients = data.getAll('ingredientName').map((value) => String(value).trim());
         await api('POST', '/production/specifications', {
           productRef: get('productRef'),
           version: get('version'),
@@ -65,7 +102,7 @@ export function FinishedSetup({ onSaved }: { onSaved: () => void }) {
           productCode: get('productCode'),
           market: get('market'),
           ingredients,
-          ingredientGrams: list(get('recipe')).map(asGrams),
+          ingredientGrams: data.getAll('ingredientWeight').map((value) => asGrams(String(value))),
           allergens: list(get('allergens')),
         });
         setMessage('Product specification saved.');
@@ -124,27 +161,99 @@ export function FinishedSetup({ onSaved }: { onSaved: () => void }) {
                   supplierLot: 'Supplier lot reference',
                   country: 'Origin country code',
                   weight: 'Received weight (kg)',
-                  evidenceReference: 'Supplier evidence reference',
+                  evidenceReference: 'Supplier evidence reference (required)',
                 })}
                 <label className="block">
                   <input type="checkbox" name="plotRequired" defaultChecked /> Plot evidence
                   required for this intake
                 </label>
-                <label className="block">
-                  Plot evidence JSON, if available
-                  <textarea className="form-input" name="plot" />
-                </label>
+                <FarmPicker
+                  value={farmId}
+                  owned
+                  onChange={(farm) => {
+                    setFarmId(farm?.id ?? '');
+                    setPlots([]);
+                    setPlotCursor(null);
+                    setNextPlotCursor(null);
+                    setPlotError('');
+                  }}
+                />
+                {farmId && (
+                  <label className="block">
+                    Field plot
+                    <select className="form-select" name="sourcePlotId" key={farmId}>
+                      <option value="">Choose the field plot</option>
+                      {plots.map((plot) => (
+                        <option key={plot.id} value={plot.id}>
+                          {plot.plot_code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {nextPlotCursor && (
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => setPlotCursor(nextPlotCursor)}
+                  >
+                    Load more field plots
+                  </button>
+                )}
+                {plotError && <p role="alert">{plotError}</p>}
+                <details>
+                  <summary>Advanced plot evidence</summary>
+                  <label className="block">
+                    Plot evidence JSON
+                    <textarea className="form-input" name="plot" />
+                  </label>
+                </details>
               </>
             ) : (
-              fields({
-                productRef: 'Product reference',
-                version: 'Recipe version',
-                name: 'Finished product name',
-                productCode: 'Reviewed product code',
-                market: 'Intended market',
-                ingredients: 'Ingredients in label order, comma separated',
-                recipe: 'Recipe weights in kg, in the same order',
-              })
+              <>
+                {fields({
+                  productRef: 'Product reference',
+                  version: 'Recipe version',
+                  name: 'Finished product name',
+                  productCode: 'Reviewed product code',
+                  market: 'Intended market',
+                })}
+                <p>Enter ingredients in label order, starting with the heaviest.</p>
+                {Array.from({ length: recipeRows }, (_, index) => (
+                  <div className="grid gap-2 sm:grid-cols-2" key={index}>
+                    <label>
+                      Ingredient {index + 1}
+                      <input className="form-input" name="ingredientName" required />
+                    </label>
+                    <label>
+                      Weight {index + 1} (kg)
+                      <input
+                        className="form-input"
+                        name="ingredientWeight"
+                        inputMode="decimal"
+                        required
+                      />
+                    </label>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={recipeRows >= 50}
+                  onClick={() => setRecipeRows(recipeRows + 1)}
+                >
+                  Add ingredient row
+                </button>
+                {recipeRows > 2 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setRecipeRows(recipeRows - 1)}
+                  >
+                    Remove last row
+                  </button>
+                )}
+              </>
             )}
             <label className="block">
               Declared allergens, comma separated
@@ -154,7 +263,7 @@ export function FinishedSetup({ onSaved }: { onSaved: () => void }) {
               Leave allergens blank only when the source declaration or specification confirms none.
             </p>
             <button type="submit" className="btn btn-primary">
-              {busy ? 'Saving…' : 'Save record'}
+              {busy ? 'Saving…' : mode === 'intake' ? 'Save ingredient receipt' : 'Save recipe'}
             </button>
             <button type="button" className="btn ml-2" onClick={() => setMode(undefined)}>
               Cancel
@@ -223,8 +332,10 @@ export function FinishedRelease({ batchId, canRelease }: { batchId: string; canR
         {record.specification.name} · {record.specification.productRef} · Recipe{' '}
         {record.specification.version}
       </p>
-      <p>Ingredients: {record.specification.ingredients.join(', ')}</p>
-      <p>Declared allergens: {record.specification.allergens.join(', ') || 'None declared'}</p>
+      <p>Expected label ingredients: {record.specification.ingredients.join(', ')}</p>
+      <p>
+        Expected label allergens: {record.specification.allergens.join(', ') || 'None declared'}
+      </p>
       {record.released_at ? (
         <p>Released · Label {record.packing?.labelVersion}</p>
       ) : (

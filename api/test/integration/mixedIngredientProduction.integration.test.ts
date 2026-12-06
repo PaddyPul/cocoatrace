@@ -94,6 +94,9 @@ it('releases a correctly labelled cocoa-walnut product, traces shipments and rec
       })
     ).status,
   ).toBe(409);
+  expect(
+    (await supplier.post('/production/events', { ...production, outputGrams: 120000 })).status,
+  ).toBe(400);
   const run = await supplier.post('/production/events', production);
   expect(run.status, JSON.stringify(run.body)).toBe(201);
   const batch = run.body.batchId as string;
@@ -191,4 +194,99 @@ it('releases a correctly labelled cocoa-walnut product, traces shipments and rec
   expect(recall.body.affected_lots).toEqual(
     expect.arrayContaining([expect.objectContaining({ batchId: batch, recallQuantityKg: 100 })]),
   );
+});
+
+it('uses an existing plot-linked harvest in a mixed recipe without receiving duplicate stock', async () => {
+  const client = await getClient();
+  let accounts;
+  try {
+    accounts = await createOriginAccounts(client);
+  } finally {
+    client.release();
+  }
+  const supplier = await login(accounts.supplier.email);
+  const farm = await supplier.post('/farms', {
+    name: 'Beposo test farm',
+    country: 'GH',
+    region: 'Ashanti',
+    district: 'Beposo',
+  });
+  expect(farm.status).toBe(201);
+  const plot = await supplier.post(`/farms/${farm.body.id}/plots`, {
+    plotCode: 'BEPO-COCOA-01',
+    areaHectares: 2,
+    crops: ['cocoa'],
+    gpsLat: 7.016,
+    gpsLng: -1.362,
+  });
+  expect(plot.status).toBe(201);
+  const cocoa = await supplier.post('/batches', {
+    farmId: farm.body.id,
+    plotIds: [plot.body.id],
+    crop: 'cocoa',
+    harvestDate: '2026-11-29',
+    quantityKg: 80,
+  });
+  expect(cocoa.status).toBe(201);
+  const walnut = await supplier.post('/production/supplier-intakes', {
+    ingredient: 'Walnut pieces',
+    supplier: 'Walnut test supplier',
+    supplierLot: 'W-074',
+    country: 'US',
+    grams: 20000,
+    evidenceReference: 'Synthetic declaration',
+    allergens: ['Walnut'],
+    plotEvidenceRequired: true,
+  });
+  expect(walnut.status).toBe(201);
+  expect((await supplier.get('/production/inputs?search=W-074')).body.items).toEqual([
+    expect.objectContaining({ supplierLot: 'W-074', quantityKg: 20 }),
+  ]);
+  const spec = await supplier.post('/production/specifications', {
+    productRef: 'CW-01',
+    version: '1',
+    name: 'Cocoa walnut blend',
+    productCode: '1806',
+    market: 'Synthetic test',
+    ingredients: ['Cocoa', 'Walnut pieces'],
+    ingredientGrams: [80000, 20000],
+    allergens: ['Walnut'],
+  });
+  expect(spec.status).toBe(201);
+  const payload = {
+    reference: 'CW-BLEND-01',
+    finishedSpecId: spec.body.id,
+    productCode: '1806',
+    eventType: 'blend',
+    outputGrams: 100000,
+    lossGrams: 0,
+    inputs: [
+      { holdingId: cocoa.body.holding_id, grams: 80000 },
+      { holdingId: walnut.body.holdingId, grams: 20000 },
+    ],
+  };
+  const blocked = await supplier.post('/production/events', payload);
+  expect(blocked.status).toBe(409);
+  expect(JSON.stringify(blocked.body)).toContain('Beposo test farm');
+  const run = await supplier.post('/production/events', {
+    ...payload,
+    inputs: [
+      { ...payload.inputs[0], harvestDeclaration: { name: 'Cocoa', allergens: [] } },
+      payload.inputs[1],
+    ],
+  });
+  expect(run.status, JSON.stringify(run.body)).toBe(201);
+  const genealogy = await query(
+    `SELECT parent.batch_id, edge.allocated_input_kg
+     FROM lot_genealogy_edges edge
+     JOIN material_lots parent ON parent.id=edge.source_lot_id
+     JOIN material_lots child ON child.id=edge.destination_lot_id WHERE child.batch_id=$1`,
+    [run.body.batchId],
+  );
+  expect(genealogy.rows).toHaveLength(2);
+  expect(genealogy.rows).toContainEqual(expect.objectContaining({ batch_id: cocoa.body.id }));
+  const recorded = await query('SELECT plot_id FROM origin_lots WHERE external_id=$1', [
+    cocoa.body.id,
+  ]);
+  expect(recorded.rows).toEqual([{ plot_id: plot.body.id }]);
 });

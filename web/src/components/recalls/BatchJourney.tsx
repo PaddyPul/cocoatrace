@@ -34,6 +34,11 @@ export default function BatchJourney({
             : [];
         });
   const lastBatches = forward ? result.leafLots : [];
+  const usedAtNextStep = forward
+    ? result.links
+        ?.filter((link) => link.from === batch.id)
+        .reduce((sum, link) => sum + link.inputKg, 0)
+    : undefined;
   const largest = lastBatches.reduce((max, lot) => Math.max(max, lot.recallQuantityKg ?? 0), 0);
   const notes = [...new Set([...result.warnings, ...result.assumptions])];
   return (
@@ -60,6 +65,11 @@ export default function BatchJourney({
 
       {forward && (
         <>
+          <p className="mt-3 text-sm text-text-secondary">
+            Recorded batch weight · {kg(batch.quantityKg)}
+            {usedAtNextStep !== undefined && ` · Used in linked production ${kg(usedAtNextStep)}`}.
+            Check Inventory for current holdings.
+          </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-border bg-surface-darker p-4">
               <p className="text-sm text-text-secondary">Affected at the last recorded step</p>

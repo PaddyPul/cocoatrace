@@ -14,7 +14,21 @@ export const batchVisible = `($2::boolean OR b.current_holder_id=$1::uuid OR f.f
   OR EXISTS(SELECT 1 FROM batch_attestations a WHERE a.batch_id=b.id AND a.certifier_organization_id=$1::uuid)
   OR EXISTS(SELECT 1 FROM batch_holdings h JOIN sales_contracts c ON c.holding_id=h.id WHERE h.batch_id=b.id AND (c.seller_organization_id=$1::uuid OR c.buyer_organization_id=$1::uuid)))`;
 const farmSelect = 'SELECT f.*,o.name AS farmer_org_name';
-const batchSelect = 'SELECT b.*,f.name AS farm_name,f.region,f.country,o.name AS holder_name';
+const recordedActivity = `COALESCE(
+  (SELECT CASE WHEN ol.activity->>'kind'='process' THEN ol.activity->>'eventType'
+    WHEN ol.activity->'supplierIntake' IS NOT NULL THEN 'intake' END
+   FROM origin_lots ol WHERE ol.external_id=b.id::text AND ol.seller_id=b.current_holder_id
+   ORDER BY ol.lot_id LIMIT 1),
+  CASE WHEN b.farm_id IS NOT NULL THEN 'harvest' ELSE 'unknown' END)`;
+const batchSelect = `SELECT b.*,f.name AS farm_name,f.region,f.country,o.name AS holder_name,
+  ${recordedActivity} AS activity,
+  (SELECT ol.activity->>'reference' FROM origin_lots ol
+   WHERE ol.external_id=b.id::text AND ol.seller_id=b.current_holder_id AND ol.activity->>'kind'='process'
+   ORDER BY ol.lot_id LIMIT 1) AS production_reference,
+  ARRAY(SELECT p.plot_code FROM farm_plots p WHERE p.farm_id=b.farm_id AND p.id=ANY(b.plot_ids)
+    ORDER BY p.plot_code) AS plot_codes,
+  (SELECT COALESCE(SUM(h.quantity_kg),0) FROM batch_holdings h
+   WHERE h.batch_id=b.id AND h.holder_organization_id=$1::uuid AND h.status='available') AS held_available_kg`;
 // Exact option lookup shares the list boundary, rather than the broader detail policy.
 export async function sourceOptionById(
   execute: Execute,
@@ -84,10 +98,16 @@ export async function batchPage(
   const farm = text(parameters.farm, 'farm identifier', 36);
   if (farm && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(farm))
     throw new ValidationError('Invalid farm identifier');
+  const activity = text(parameters.activity, 'activity', 16);
+  if (
+    activity &&
+    !['harvest', 'intake', 'process', 'blend', 'package', 'repack', 'unknown'].includes(activity)
+  )
+    throw new ValidationError('Invalid batch activity');
   const input = parsePage(
     parameters,
-    ['batches', actor.organizationId, all, mine, farm],
-    ['mine', 'farm'],
+    ['batches', actor.organizationId, all, mine, farm, activity],
+    ['mine', 'farm', 'activity'],
   );
   const result = await execute(
     `${batchSelect} ${batchFrom} WHERE ${batchVisible}
@@ -95,6 +115,7 @@ export async function batchPage(
     AND ($4::uuid IS NULL OR b.id>$4::uuid)
     AND ($5::text='' OR concat_ws(' ',b.id,b.crop,f.name,b.source_name,o.name,b.grade) ILIKE $6::text ESCAPE '\\')
     AND ($7::uuid IS NULL OR b.farm_id=$7::uuid)
+    AND ($9::text='' OR ${recordedActivity}=$9::text)
     ORDER BY b.id LIMIT $8::int`,
     [
       actor.organizationId,
@@ -105,6 +126,7 @@ export async function batchPage(
       literal(input.search),
       farm || null,
       input.limit + 1,
+      activity,
     ],
   );
   const page = pageResult(result.rows, input);

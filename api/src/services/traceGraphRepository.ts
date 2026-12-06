@@ -136,13 +136,15 @@ export async function loadTraceGraph(
   }
   const [lotsResult, edgesResult, distributionsResult] = await Promise.all([
     execute<TraceLotRow>(
-      `SELECT ml.id, ml.lot_code, ml.lot_type, ml.product_name, ml.quantity_kg,
+      `SELECT ml.id, ml.lot_code, ml.lot_type, CASE WHEN origin.activity->>'kind'='process' AND ml.product_name LIKE 'Origin evidence %'
+      THEN concat_ws(' · ',b.crop,origin.activity->>'reference') ELSE ml.product_name END AS product_name, ml.quantity_kg,
               ml.batch_id, ml.owner_organization_id, CASE WHEN ${activeBatchRecallSql('ml.batch_id')} OR EXISTS (
                 SELECT 1 FROM recall_safety_holds safety JOIN recall_notices recall ON recall.id=safety.recall_id
                 WHERE safety.entity_type='lot' AND safety.entity_id=ml.id AND recall.status='active'
               ) THEN 'held' ELSE ml.status END AS status, ml.produced_at,
               o.name AS owner_name, b.source_mode,
-              COALESCE('Plot '||origin.plot_id, f.name, b.source_name, b.source_region, b.source_country) AS source_label,
+              COALESCE(NULLIF(concat_ws(' · ',COALESCE(f.name,op.evidence->>'producer',b.source_name),
+                COALESCE(fp.plot_code,op.evidence->>'plotCode',origin.plot_id)),''),b.source_region,b.source_country) AS source_label,
               (SELECT COUNT(*)::int FROM lot_genealogy_edges ge WHERE ge.source_lot_id=ml.id) AS downstream_lot_count,
               (SELECT COUNT(*)::int FROM lot_distributions ld WHERE ld.lot_id=ml.id) AS distribution_count
        FROM material_lots ml
@@ -150,6 +152,8 @@ export async function loadTraceGraph(
        LEFT JOIN harvest_batches b ON b.id=ml.batch_id
        LEFT JOIN farms f ON f.id=b.farm_id
        LEFT JOIN origin_lots origin ON origin.lot_id=ml.id
+    LEFT JOIN farm_plots fp ON cardinality(b.plot_ids)=1 AND fp.id=b.plot_ids[1] AND fp.farm_id=b.farm_id
+    LEFT JOIN origin_plots op ON op.seller_id=origin.seller_id AND op.external_id=origin.plot_id
        WHERE ($1::uuid[] IS NULL OR ml.id=ANY($1::uuid[]))
        ORDER BY ml.produced_at, ml.lot_code LIMIT $2`,
       [ids || null, TRACE_LIMITS.lots + 1],

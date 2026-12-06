@@ -20,6 +20,8 @@ type Plot = {
 };
 type OriginDraft = {
   plots: Plot[];
+  productionPeriod?: string;
+  activities?: { lotId: string; reference: string; kind: 'receipt' | 'process'; grams: number }[];
   finishedProduct?: {
     name: string;
     version: string;
@@ -63,6 +65,26 @@ type Workspace = {
     | null;
 };
 
+function EvidenceSummary({ evidence }: { evidence: OriginDraft }) {
+  return (
+    <div className="space-y-1">
+      {evidence.productionPeriod && <p>Recorded source date range · {evidence.productionPeriod}</p>}
+      {evidence.plots.map((plot) => (
+        <p key={plot.id}>
+          {plot.producer ?? 'Source farm'} · {plot.plotCode ?? plot.id}
+        </p>
+      ))}
+      {Array.isArray(evidence.activities) &&
+        evidence.activities.map((activity) => (
+          <p key={activity.lotId}>
+            {activity.kind === 'receipt' ? 'Source receipt' : 'Production'} · {activity.reference} ·{' '}
+            {activity.grams / 1000} kg
+          </p>
+        ))}
+    </div>
+  );
+}
+
 function saveJson(filename: string, data: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
@@ -83,11 +105,23 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
   const [structured, setStructured] = useState<OriginDraft>();
   const [draftRevision, setDraftRevision] = useState(0);
   const [note, setNote] = useState('');
+  const [noteRevision, setNoteRevision] = useState<number>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const workspace = await api<Workspace>('GET', path);
-    setData(workspace);
+    setData((previous) => {
+      const before = previous?.current;
+      const after = workspace.current;
+      if (
+        before &&
+        (!after ||
+          before.revision > after.revision ||
+          (before.revision === after.revision && before.decision && !after.decision))
+      )
+        return previous;
+      return workspace;
+    });
   }, [path]);
 
   useEffect(() => {
@@ -118,6 +152,18 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
     }
   }
 
+  useEffect(() => {
+    function refresh() {
+      if (document.visibilityState === 'visible') void load().catch(() => {});
+    }
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 15000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
   const current = data?.current;
 
   function review(decision: 'accepted' | 'changes_requested') {
@@ -131,6 +177,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
   return (
     <section
       className="rounded-2xl border border-white/10 p-4 space-y-3"
+      id="shipment-origin-evidence"
       aria-label="Shipment origin evidence"
     >
       <h2 className="text-base font-semibold">Shipment origin evidence</h2>
@@ -141,6 +188,17 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
         </button>
       )}
       {data && !current && <p>No origin evidence has been submitted for this shipment.</p>}
+      {data?.canReview && current && !current.decision && (
+        <p role="status">
+          Buyer action required. Review revision {current.revision} before dispatch.
+        </p>
+      )}
+      {data?.canSubmit &&
+        (!current || current.decision === 'changes_requested' || data.stalePlots.length > 0) && (
+          <p role="status">
+            Supplier action required. Submit current origin evidence for buyer review.
+          </p>
+        )}
       {current && (
         <>
           <p>
@@ -155,6 +213,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
             {current.assessment.shipmentGrams / 1000} kg allocated ·{' '}
             {current.assessment.plotIds.length} identified plots
           </p>
+          <EvidenceSummary evidence={current.evidence} />
           {current.evidence.finishedProduct && (
             <dl className="space-y-1">
               <div>
@@ -284,9 +343,12 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
                 Review note
                 <textarea
                   className="input block w-full"
-                  value={note}
+                  value={noteRevision === current.revision ? note : ''}
                   maxLength={2000}
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) => {
+                    setNoteRevision(current.revision);
+                    setNote(event.target.value);
+                  }}
                 />
               </label>
               <div className="flex flex-wrap gap-2">
@@ -294,6 +356,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
                   className="btn"
                   disabled={
                     busy ||
+                    noteRevision !== current.revision ||
                     !note.trim() ||
                     !!current.assessment.blockers.length ||
                     !!data.stalePlots.length
@@ -304,7 +367,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
                 </button>
                 <button
                   className="btn"
-                  disabled={busy || !note.trim()}
+                  disabled={busy || noteRevision !== current.revision || !note.trim()}
                   onClick={() => review('changes_requested')}
                 >
                   Request changes
@@ -385,6 +448,7 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               >
                 Use recorded production
               </button>
+              {structured && <EvidenceSummary evidence={structured} />}
               {structured?.plots.map((plot) => (
                 <fieldset key={plot.id} className="space-y-2">
                   <legend className="font-semibold">
@@ -417,44 +481,70 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
               ))}
             </>
           )}
-          <label className="block">
-            Import evidence JSON
-            <input
-              className="block"
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                const base = current?.revision ?? 0;
-                event.target.value = '';
-                if (!file) return;
-                void run(async () => {
-                  if (file.size > 100 * 1024)
-                    throw new Error('Select an evidence file smaller than 100 KB.');
+          <details>
+            <summary>Advanced evidence JSON</summary>
+            <label className="block">
+              Import evidence JSON
+              <input
+                className="block"
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  const base = current?.revision ?? 0;
+                  event.target.value = '';
+                  if (!file) return;
+                  void run(async () => {
+                    if (file.size > 100 * 1024)
+                      throw new Error('Select an evidence file smaller than 100 KB.');
+                    setStructured(undefined);
+                    setDraft(await file.text());
+                    setDraftRevision(base);
+                  });
+                }}
+              />
+            </label>
+            <label className="block">
+              Evidence JSON
+              <textarea
+                className="input block w-full font-mono"
+                rows={8}
+                value={draft}
+                disabled={busy}
+                onChange={(event) => {
+                  if (!draft) setDraftRevision(current?.revision ?? 0);
+                  setDraft(event.target.value);
                   setStructured(undefined);
-                  setDraft(await file.text());
-                  setDraftRevision(base);
-                });
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !draft.trim()}
+              onClick={() => {
+                try {
+                  const parsed = JSON.parse(draft) as OriginDraft;
+                  if (
+                    !Array.isArray(parsed?.plots) ||
+                    parsed.plots.some((plot) => !plot || typeof plot.id !== 'string')
+                  )
+                    throw new Error('Invalid plots');
+                  setStructured(parsed);
+                  setError('');
+                } catch {
+                  setError(
+                    'Enter valid evidence JSON with a plots list before returning to the form.',
+                  );
+                }
               }}
-            />
-          </label>
-          <label className="block">
-            Evidence JSON
-            <textarea
-              className="input block w-full font-mono"
-              rows={8}
-              value={draft}
-              disabled={busy}
-              onChange={(event) => {
-                if (!draft) setDraftRevision(current?.revision ?? 0);
-                setStructured(undefined);
-                setDraft(event.target.value);
-              }}
-            />
-          </label>
+            >
+              Show references in form
+            </button>
+          </details>
           <button
-            className="btn"
+            className="btn btn-primary"
             disabled={busy || !draft.trim()}
             onClick={() =>
               void run(async () => {

@@ -7,13 +7,20 @@ import type {
 
 const cardWidth = 200;
 const columnWidth = 278;
-const rowHeight = 108;
-const cardHeight = 86;
+const rowHeight = 128;
+const cardHeight = 106;
 const headingHeight = 36;
 const padding = 12;
 const kg = (value: number) => `${value.toLocaleString()} kg`;
 
-type Node = { id: string; name: string; code: string; amount: string; picked?: boolean };
+type Node = {
+  id: string;
+  name: string;
+  code: string;
+  amount: string;
+  source?: string | null;
+  picked?: boolean;
+};
 type Arrow = { id: string; from: string; to: string; label: string };
 
 export default function BatchFlow({
@@ -37,6 +44,7 @@ export default function BatchFlow({
       id: lot.id,
       name: lot.productName,
       code: lot.lotCode,
+      source: lot.sourceLabel,
       amount: forward
         ? `${kg(lot.recallQuantityKg ?? lot.quantityKg)} affected`
         : picked
@@ -189,6 +197,11 @@ export default function BatchFlow({
                   <span className="truncate text-xs text-text-secondary" title={node.code}>
                     {node.code}
                   </span>
+                  {node.source && (
+                    <span className="line-clamp-2 text-xs text-text-secondary" title={node.source}>
+                      {node.source}
+                    </span>
+                  )}
                   <span className="text-sm font-semibold">{node.amount}</span>
                 </div>
               ))}

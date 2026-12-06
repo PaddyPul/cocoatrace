@@ -3284,6 +3284,31 @@
     },
     {
       "method": "POST",
+      "path": "/batches/:id/weight-corrections",
+      "source": "api/src/routes/batches.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "holding.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "batchController.correctHarvestWeight",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
       "path": "/certificates",
       "source": "api/src/routes/certificates.ts",
       "guards": [

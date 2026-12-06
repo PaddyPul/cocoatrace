@@ -35,6 +35,7 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
   });
   expect(farm.status, JSON.stringify(farm.body)).toBe(201);
   const inputs = [];
+  let correctionBatch = '';
   for (const [i, kg] of [80, 100, 120].entries()) {
     const plot = await supplier.post(`/farms/${farm.body.id}/plots`, {
       plotCode: `P-${i + 1}`,
@@ -53,6 +54,26 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
     });
     expect(batch.status, JSON.stringify(batch.body)).toBe(201);
     inputs.push({ holdingId: batch.body.holding_id as string, grams: kg * 1000 });
+    if (i === 0) {
+      correctionBatch = String(batch.body.id);
+      const path = `/batches/${correctionBatch}/weight-corrections`;
+      const correction = { expectedQuantityKg: 80, quantityKg: 81, reason: 'Reweighed test stock' };
+      expect((await buyer.post(path, correction)).status).toBe(403);
+      const corrected = await supplier.post(path, correction);
+      expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
+      const result = await query(
+        `SELECT b.quantity_kg AS batch_kg,h.quantity_kg AS holding_kg,l.quantity_kg AS lot_kg
+         FROM harvest_batches b JOIN batch_holdings h ON h.batch_id=b.id
+         JOIN material_lots l ON l.batch_id=b.id WHERE b.id=$1`,
+        [correctionBatch],
+      );
+      expect(Object.values(result.rows[0]).map(Number)).toEqual([81, 81, 81]);
+      expect((await supplier.post(path, correction)).status).toBe(409);
+      expect(
+        (await supplier.post(path, { ...correction, expectedQuantityKg: 81, quantityKg: 80 }))
+          .status,
+      ).toBe(200);
+    }
   }
   expect((await buyer.get('/production/inputs')).status).toBe(403);
   expect((await supplier.get('/production/inputs')).body.items).toHaveLength(3);
@@ -71,6 +92,20 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
   const produced = await supplier.post('/production/events', payload);
   expect(produced.status, JSON.stringify(produced.body)).toBe(201);
   expect((await supplier.post('/production/events', payload)).status).toBe(404);
+  expect(
+    (
+      await supplier.post(`/batches/${correctionBatch}/weight-corrections`, {
+        expectedQuantityKg: 80,
+        quantityKg: 82,
+        reason: 'Attempt to change used stock',
+      })
+    ).status,
+  ).toBe(409);
+  const register = await supplier.get('/batches/page?activity=process');
+  expect(register.status, JSON.stringify(register.body)).toBe(200);
+  expect(register.body.items).toEqual([
+    expect.objectContaining({ id: produced.body.batchId, activity: 'process' }),
+  ]);
   const remaining = await supplier.get('/production/inputs');
   expect(remaining.body.items).toEqual([
     expect.objectContaining({ batchId: produced.body.batchId, quantityKg: 270 }),
@@ -99,6 +134,7 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
   expect((await dispatch()).body.code).toBe('ORIGIN_EVIDENCE_HOLD');
   expect((await buyer.get(path)).body.preparedEvidence).toBeNull();
   const draft = (await supplier.get(path)).body.preparedEvidence;
+  expect(draft.productionPeriod).toBe('2026-11-20 to 2026-11-20');
   expect(draft.activities).toHaveLength(4);
   expect(draft.allocations).toEqual([{ lotId: produced.body.batchId, grams: 120000 }]);
   expect(draft.plots).toHaveLength(3);
@@ -120,6 +156,26 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
         revision: 1,
         decision: 'accepted',
         note: 'Approved test evidence.',
+      })
+    ).status,
+  ).toBe(200);
+  const revision2 = await supplier.post(path, { baseRevision: 1, evidence: draft });
+  expect(revision2.status, JSON.stringify(revision2.body)).toBe(201);
+  const revised = (await buyer.get(path)).body;
+  expect(revised.canReview).toBe(true);
+  expect(revised.current).toMatchObject({ revision: 2, decision: null });
+  expect(revised.history[1]).toMatchObject({ revision: 1, decision: 'accepted' });
+  expect((await dispatch()).body.code).toBe('ORIGIN_EVIDENCE_HOLD');
+  expect(
+    (await buyer.post(`${path}/review`, { revision: 1, decision: 'accepted', note: 'Stale' }))
+      .status,
+  ).toBe(409);
+  expect(
+    (
+      await buyer.post(`${path}/review`, {
+        revision: 2,
+        decision: 'accepted',
+        note: 'Approved revision 2',
       })
     ).status,
   ).toBe(200);

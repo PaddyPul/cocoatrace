@@ -142,7 +142,8 @@ export default function HoldingDetailPage() {
                 Holding {holding.id.slice(0, 8)}…
               </h1>
               <p className="text-sm text-text-muted">
-                {holding.farm_name || 'Unknown'} · {holding.crop || 'Crop not recorded'}
+                {holding.farm_name || holding.source_name || 'Source unavailable'} ·{' '}
+                {holding.crop || 'Crop not recorded'}
               </p>
               <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-border text-xs">
                 <div>
@@ -193,11 +194,18 @@ export default function HoldingDetailPage() {
                   <div className="text-[10px] text-text-muted uppercase tracking-wider mb-1">
                     Farm
                   </div>
-                  <div className="font-medium">{batch.farm_name || '—'}</div>
+                  <div className="font-medium">
+                    {batch.farm_name ?? batch.source_name ?? 'Follow the batch journey'}
+                  </div>
+                  {batch.plot_codes?.length ? <div>{batch.plot_codes.join(', ')}</div> : null}
                 </div>
                 <div>
                   <div className="text-[10px] text-text-muted uppercase tracking-wider mb-1">
-                    Harvest Date
+                    {batch.production_reference
+                      ? 'Production date'
+                      : batch.farm_id
+                        ? 'Harvest date'
+                        : 'Recorded date'}
                   </div>
                   <div>{fmtDate(batch.harvest_date)}</div>
                 </div>
@@ -208,9 +216,20 @@ export default function HoldingDetailPage() {
                   <StatusBadge status={batch.organic_claim_status} />
                 </div>
               </div>
+              {batch.production_reference && (
+                <p className="mt-3 text-sm">Production reference · {batch.production_reference}</p>
+              )}
               <button className="btn btn-sm mt-3" onClick={() => navigate(`/batches/${batch.id}`)}>
                 View Batch <ChevronRight size={14} />
               </button>
+              {canDo('batch.read') && (
+                <button
+                  className="btn btn-sm mt-3 ml-2"
+                  onClick={() => navigate(`/recalls?${new URLSearchParams({ batch: batch.id })}`)}
+                >
+                  Trace this batch
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -224,7 +243,7 @@ export default function HoldingDetailPage() {
                 <span className="font-medium">{holding.crop || 'Crop not recorded'}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-text-muted">Harvest</span>
+                <span className="text-text-muted">Recorded date</span>
                 <span className="font-medium">
                   {holding.harvest_date ? fmtDate(holding.harvest_date) : '—'}
                 </span>

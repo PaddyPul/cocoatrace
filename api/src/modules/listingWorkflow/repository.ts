@@ -111,6 +111,8 @@ export const listingRepository: ListingRepository = {
               b.source_mode, b.source_name, b.source_country, b.source_region,
               ${activeBatchRecallSql('b.id')} AS "activeRecall",
               f.name as farm_name, f.region as farm_region, f.country as farm_country,
+              (SELECT profile.slug FROM product_profiles profile
+               WHERE profile.batch_id=b.id AND profile.visibility='published') AS published_origin_slug,
               h.batch_id
        FROM listings l
        JOIN organizations o ON o.id = l.seller_organization_id

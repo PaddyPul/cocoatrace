@@ -33,6 +33,7 @@ export const supplierIntakeSchema = z.object({
   allergens,
   plotEvidenceRequired: z.boolean().default(true),
   plot: originPlotSchema.optional(),
+  sourcePlotId: z.string().uuid().optional(),
 });
 export const packingSchema = z.object({
   labelVersion: name,
@@ -211,12 +212,64 @@ export async function receiveSupplierIngredient(
 ) {
   return inTradeTransaction(async (client) => {
     await lockRecallBoundary(client);
-    const { plot, grams, ...intake } = input;
+    const { plot: suppliedPlot, sourcePlotId, grams, ...intake } = input;
+    if (suppliedPlot && sourcePlotId)
+      throw new ValidationError('Choose an existing field plot or supply plot evidence.');
+    let plot = suppliedPlot;
+    if (sourcePlotId) {
+      const {
+        rows: [source],
+      } = await client.query<{
+        id: string;
+        plot_code: string;
+        name: string;
+        country: string;
+        area_hectares: string;
+        gps_lat: string | null;
+        gps_lng: string | null;
+      }>(
+        `SELECT p.id,p.plot_code,f.name,f.country,p.area_hectares,p.gps_lat,p.gps_lng
+         FROM farm_plots p JOIN farms f ON f.id=p.farm_id
+         WHERE p.id=$1 AND f.farmer_organization_id=$2`,
+        [sourcePlotId, actor.organizationId],
+      );
+      if (!source) throw new NotFoundError('Field plot');
+      const {
+        rows: [registered],
+      } = await client.query<{ evidence: typeof suppliedPlot }>(
+        'SELECT evidence FROM origin_plots WHERE seller_id=$1 AND external_id=$2',
+        [actor.organizationId, sourcePlotId],
+      );
+      plot =
+        registered?.evidence ??
+        originPlotSchema.parse({
+          id: source.id,
+          plotCode: source.plot_code,
+          producer: source.name,
+          country: source.country.trim(),
+          hectares: Number(source.area_hectares),
+          geometry:
+            source.gps_lat === null || source.gps_lng === null
+              ? null
+              : {
+                  type: 'Point',
+                  coordinates: [Number(source.gps_lng), Number(source.gps_lat)],
+                },
+        });
+    }
     const batchId = randomUUID();
     if (plot) {
       if (plot.country !== input.country)
         throw new ValidationError('Plot and intake countries must match.');
-      await registerPlot(client, actor.organizationId, plot);
+      const existing =
+        sourcePlotId &&
+        (
+          await client.query('SELECT 1 FROM origin_plots WHERE seller_id=$1 AND external_id=$2', [
+            actor.organizationId,
+            plot.id,
+          ])
+        ).rowCount;
+      if (!existing) await registerPlot(client, actor.organizationId, plot);
     }
     const { rowCount } = await client.query(
       `SELECT 1 FROM origin_lots WHERE seller_id=$1 AND activity->'supplierIntake'->>'supplier'=$2

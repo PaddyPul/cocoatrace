@@ -32,6 +32,12 @@ export const productionInput = z.object({
     .array(
       z.object({
         holdingId: z.string().uuid(),
+        harvestDeclaration: z
+          .object({
+            name: z.string().trim().min(1).max(200),
+            allergens: z.array(z.string().trim().min(1).max(100)).max(50),
+          })
+          .optional(),
         grams: z.number().int().positive().max(999_999_999_999),
       }),
     )
@@ -88,7 +94,7 @@ export async function productionStock(sellerId: string, search: string) {
   const { rows } = await query<Holding & { free_kg: string }>(
     `SELECT (${free}) AS free_kg,${stockFields} ${stockScope}
       AND (${free})>0 AND NOT (${activeBatchRecallSql('h.batch_id')})
-      AND ($2='' OR strpos(lower(concat_ws(' ',b.crop,f.name,b.source_name,h.batch_id,plot.plot_code)),lower($2))>0)
+      AND ($2='' OR strpos(lower(concat_ws(' ',b.crop,f.name,b.source_name,h.batch_id,plot.plot_code,origin.activity->'supplierIntake'->>'ingredient',origin.activity->'supplierIntake'->>'supplierLot')),lower($2))>0)
       ORDER BY h.created_at DESC,h.id LIMIT 101`,
     [sellerId, search],
   );
@@ -99,6 +105,20 @@ export async function productionStock(sellerId: string, search: string) {
       crop: row.crop,
       quantityKg: Number(row.free_kg),
       source: row.source_name ?? row.farm_name ?? row.batch_id,
+      plotCode: row.plot_code,
+      supplierLot:
+        row.recorded_activity?.kind === 'receipt'
+          ? row.recorded_activity.supplierIntake?.supplierLot
+          : undefined,
+      ingredient:
+        row.recorded_activity?.kind === 'receipt'
+          ? row.recorded_activity.supplierIntake?.ingredient
+          : row.component_spec?.name,
+      needsHarvestDeclaration: Boolean(
+        row.plot_id &&
+          (!row.recorded_activity ||
+            (row.recorded_activity.kind === 'receipt' && !row.recorded_activity.supplierIntake)),
+      ),
     })),
     hasMore: rows.length > 100,
   };
@@ -205,6 +225,9 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
     const spec = data.finishedSpecId
       ? await ownedFinishedSpec(client, sellerId, data.finishedSpecId)
       : null;
+    const declarations = new Map(
+      data.inputs.map((input) => [input.holdingId, input.harvestDeclaration]),
+    );
     if (spec) {
       if (!['blend', 'process'].includes(data.eventType) || spec.productCode !== data.productCode)
         throw new ConflictError('Use a transformation and the finished product classification.');
@@ -227,8 +250,17 @@ export async function recordProduction(actor: TradeActor, data: z.infer<typeof p
               allergens: row.component_spec.allergens,
               grams: requested.get(row.id)!,
             };
+          const declaration = declarations.get(row.id);
+          if (
+            declaration &&
+            row.plot_id &&
+            (!row.recorded_activity || row.recorded_activity.kind === 'receipt')
+          ) {
+            return { ...declaration, grams: requested.get(row.id)! };
+          }
+          const label = row.source_name ?? row.farm_name ?? row.product_name;
           throw new ConflictError(
-            'Record ingredient and allergen declarations at supplier intake before using this stock in a finished product.',
+            `Declare the ingredient and allergens for ${label} (batch ${row.batch_id.slice(0, 8)}) before using it in this recipe.`,
           );
         }),
       );
@@ -355,9 +387,10 @@ export async function shipmentProductionEvidence(
        SELECT e.source_lot_id,l.depth+1 FROM lineage l JOIN lot_genealogy_edges e ON e.destination_lot_id=l.id
        WHERE l.depth<=$3
      ), deepest AS (SELECT id,max(depth) AS depth FROM lineage GROUP BY id)
-     SELECT origin.activity,origin.plot_id,plot.evidence AS plot,ml.produced_at::date::text AS produced,l.depth,ml.product_name
+     SELECT origin.activity,origin.plot_id,plot.evidence AS plot,COALESCE(source.harvest_date, (ml.produced_at AT TIME ZONE 'UTC')::date)::text AS produced,l.depth,ml.product_name
      FROM deepest l JOIN origin_lots origin ON origin.lot_id=l.id AND origin.seller_id=$2
      JOIN material_lots ml ON ml.id=l.id
+     LEFT JOIN harvest_batches source ON source.id=ml.batch_id
      LEFT JOIN origin_plots plot ON plot.seller_id=origin.seller_id AND plot.external_id=origin.plot_id
      ORDER BY l.depth DESC,origin.external_id LIMIT $4`,
     [root.lot_id, sellerId, TRACE_LIMITS.depth, TRACE_LIMITS.seeds + 1],
