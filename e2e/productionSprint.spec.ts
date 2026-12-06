@@ -111,3 +111,81 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
     }),
   ]);
 });
+
+test('buyer gets an action when a newer shipment evidence revision arrives', async ({ page }) => {
+  const actor = {
+    id: 'buyer',
+    organizationId: 'buyer-org',
+    orgType: 'importer',
+    name: 'Buyer',
+    roles: ['buyer'],
+    permissions: ['contract.read', 'batch.read', 'shipment.update'],
+  };
+  let revision = 1;
+  let accepted = true;
+  await page.addInitScript((user) => localStorage.setItem('ct_user', JSON.stringify(user)), actor);
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/me')
+        return route.fulfill({
+          json: { ...actor, organization_id: actor.organizationId, org_type: actor.orgType },
+        });
+      if (path === '/api/onboarding') return route.fulfill({ json: { status: 'completed' } });
+      if (path === '/api/contracts/deal')
+        return route.fulfill({
+          json: {
+            id: 'deal',
+            shipment_id: 'shipment',
+            status: 'accepted',
+            currency: 'EUR',
+            seller_organization_id: 'seller-org',
+            buyer_organization_id: 'buyer-org',
+            quantity_kg: 10,
+            price_per_kg: 5,
+          },
+        });
+      if (path === '/api/shipments/shipment/origin-evidence')
+        return route.fulfill({
+          json: {
+            shipmentId: 'shipment',
+            canReview: true,
+            canSubmit: false,
+            canViewImpact: false,
+            stalePlots: [],
+            history: [],
+            contractTrace: { batchId: 'production-batch', quantityKg: 10 },
+            current: {
+              revision,
+              decision: accepted ? 'accepted' : null,
+              assessment: { shipmentGrams: 10000, plotIds: ['plot'], blockers: [] },
+              evidence: { plots: [{ id: 'plot', producer: 'Beposo', plotCode: 'BEPO-COCOA-01' }] },
+            },
+          },
+        });
+      if (path.endsWith('/origin-evidence/review')) {
+        expect(route.request().postDataJSON()).toMatchObject({ revision: 2, decision: 'accepted' });
+        accepted = true;
+        return route.fulfill({ json: { revision, decision: 'accepted' } });
+      }
+      return route.fulfill({ status: 404, json: { message: 'Unrelated fixture' } });
+    },
+  );
+  await page.goto('/deal-room/deal');
+  const panel = page.getByRole('region', { name: 'Shipment origin evidence' });
+  await expect(panel.getByText('Revision 1 · Buyer accepted')).toBeVisible();
+  revision = 2;
+  accepted = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(
+    panel.getByText('Buyer action required. Review revision 2 before dispatch.'),
+  ).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Trace the contracted 10 kg' })).toHaveAttribute(
+    'href',
+    '/recalls?batch=production-batch&quantity=10',
+  );
+  await panel.getByLabel('Review note').fill('Reviewed corrected source data.');
+  await panel.getByRole('button', { name: 'Accept evidence' }).click();
+  await expect(panel.getByText('Revision 2 · Buyer accepted')).toBeVisible();
+});
