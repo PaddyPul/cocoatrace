@@ -12,9 +12,13 @@ const kg = (value: number | undefined) =>
 export default function BatchJourney({
   batch,
   result,
+  onInspectInputs,
+  onReturnToForwardTrace,
 }: {
   batch: MaterialLot;
   result: TraceBackResult | RecallImpactResult;
+  onInspectInputs?: (lot: MaterialLot) => void;
+  onReturnToForwardTrace?: () => void;
 }) {
   const forward = result.direction === 'trace-forward';
   const directInputs = forward
@@ -29,6 +33,7 @@ export default function BatchJourney({
                   id: link.id,
                   label: `${kg(link.inputKg)} of ${input.productName}`,
                   code: input.lotCode,
+                  source: input.sourceLabel,
                 },
               ]
             : [];
@@ -50,6 +55,11 @@ export default function BatchJourney({
         {batch.productName} · {batch.lotCode}
         {!forward && ` · ${kg(result.queryQuantityKg)} checked`}
       </p>
+      {!forward && onReturnToForwardTrace && (
+        <button type="button" className="btn mt-3" onClick={onReturnToForwardTrace}>
+          Return to the original forward trace
+        </button>
+      )}
       {result.exactness === 'estimated' && (
         <p className="mt-3 rounded-lg bg-yellow-500/10 p-3 text-sm text-yellow-200">
           Some amounts are estimates. Check the records before acting.
@@ -61,7 +71,7 @@ export default function BatchJourney({
         </p>
       )}
 
-      <BatchFlow batch={batch} result={result} />
+      <BatchFlow batch={batch} result={result} onInspectInputs={onInspectInputs} />
 
       {forward && (
         <>
@@ -133,7 +143,10 @@ export default function BatchJourney({
                 {directInputs.map((input) => (
                   <li key={input.id}>
                     <strong>{input.label}</strong>{' '}
-                    <span className="text-text-secondary">{input.code}</span>
+                    <span className="text-text-secondary">
+                      {input.code}
+                      {input.source ? ` · ${input.source}` : ''}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -147,6 +160,9 @@ export default function BatchJourney({
                   {kg(lot.quantityRequiredKg)} of {lot.productName}
                 </strong>
                 <span className="ml-2 text-text-secondary">{lot.lotCode}</span>
+                {lot.sourceLabel && (
+                  <span className="ml-2 text-text-secondary">{lot.sourceLabel}</span>
+                )}
               </li>
             ))}
           </ul>

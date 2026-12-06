@@ -15,6 +15,8 @@ const kg = (value: number) => `${value.toLocaleString()} kg`;
 
 type Node = {
   id: string;
+  batchId?: string;
+  lotType?: MaterialLot['lotType'];
   name: string;
   code: string;
   amount: string;
@@ -26,9 +28,11 @@ type Arrow = { id: string; from: string; to: string; label: string };
 export default function BatchFlow({
   batch,
   result,
+  onInspectInputs,
 }: {
   batch: MaterialLot;
   result: TraceBackResult | RecallImpactResult;
+  onInspectInputs?: (lot: MaterialLot) => void;
 }) {
   const marker = useId();
   const forward = result.direction === 'trace-forward';
@@ -42,6 +46,8 @@ export default function BatchFlow({
     const picked = lot.id === batch.id;
     nodes.set(lot.id, {
       id: lot.id,
+      batchId: lot.batchId,
+      lotType: lot.lotType,
       name: lot.productName,
       code: lot.lotCode,
       source: lot.sourceLabel,
@@ -203,6 +209,19 @@ export default function BatchFlow({
                     </span>
                   )}
                   <span className="text-sm font-semibold">{node.amount}</span>
+                  {forward && !node.picked && node.lotType === 'production' && onInspectInputs && (
+                    <a
+                      className="text-xs font-semibold text-brand-300 underline"
+                      href={`/recalls?batch=${encodeURIComponent(node.batchId ?? node.id)}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        const lot = result.impactedLots.find(({ id }) => id === node.id);
+                        if (lot) onInspectInputs(lot);
+                      }}
+                    >
+                      What went into this batch?
+                    </a>
+                  )}
                 </div>
               ))}
             </div>

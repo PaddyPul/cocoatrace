@@ -72,6 +72,11 @@ export default function RecallCenterPage() {
     actorId?: string;
     result: TraceBackResult | RecallImpactResult;
   } | null>(null);
+  const [forwardTrace, setForwardTrace] = useState<{
+    batch: MaterialLot;
+    result: RecallImpactResult;
+    quantity: string;
+  } | null>(null);
   const traceResult = traceAnswer?.actorId === user?.id ? traceAnswer?.result : undefined;
   const selectedLot = lots.find((lot) => lot.id === selectedLotId);
 
@@ -172,6 +177,7 @@ export default function RecallCenterPage() {
 
   const calculateTrace = async () => {
     if (!selectedLot || traceBusy) return;
+    setForwardTrace(null);
     setTraceAnswer(null);
     setTraceCheckError(null);
     const quantity = traceQuantity ? Number(traceQuantity) : undefined;
@@ -204,6 +210,50 @@ export default function RecallCenterPage() {
     } finally {
       if (request === traceRequest.current) setTraceBusy(false);
     }
+  };
+
+  const inspectBatchInputs = async (lot: MaterialLot) => {
+    if (traceBusy || traceResult?.direction !== 'trace-forward' || !selectedLot) return;
+    setForwardTrace({ batch: selectedLot, result: traceResult, quantity: traceQuantity });
+    setTraceMode('trace-back');
+    setTraceQuantity('');
+    setShowTraceQuantity(false);
+    setTraceCheckError(null);
+    setLots((current) => (current.some(({ id }) => id === lot.id) ? current : [lot, ...current]));
+    setSelectedLotId(lot.id);
+    setTraceBusy(true);
+    const actorId = user?.id;
+    const request = ++traceRequest.current;
+    try {
+      const result = await traceability.traceBack(lot.id);
+      if (request === traceRequest.current) setTraceAnswer({ actorId, result });
+    } catch (err: unknown) {
+      if (request !== traceRequest.current) return;
+      setTraceAnswer(null);
+      setTraceCheckError({
+        message:
+          'We could not finish this check. Keep any goods you are worried about on hold and tell your recall team.',
+        detail: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      if (request === traceRequest.current) setTraceBusy(false);
+    }
+  };
+
+  const returnToForwardTrace = () => {
+    if (!forwardTrace) return;
+    setLots((current) =>
+      current.some(({ id }) => id === forwardTrace.batch.id)
+        ? current
+        : [forwardTrace.batch, ...current],
+    );
+    setSelectedLotId(forwardTrace.batch.id);
+    setTraceMode('trace-forward');
+    setTraceQuantity(forwardTrace.quantity);
+    setShowTraceQuantity(Boolean(forwardTrace.quantity));
+    setTraceCheckError(null);
+    setTraceAnswer({ actorId: user?.id, result: forwardTrace.result });
+    setForwardTrace(null);
   };
 
   const reviewActivation = () => {
@@ -318,6 +368,7 @@ export default function RecallCenterPage() {
                     checked={traceMode === mode}
                     onChange={() => {
                       setTraceMode(mode);
+                      setForwardTrace(null);
                       setTraceAnswer(null);
                       setTraceCheckError(null);
                     }}
@@ -395,6 +446,7 @@ export default function RecallCenterPage() {
                   value={selectedLotId}
                   onChange={(event) => {
                     setSelectedLotId(event.target.value);
+                    setForwardTrace(null);
                     setTraceQuantity('');
                     setTraceAnswer(null);
                     setTraceCheckError(null);
@@ -475,7 +527,18 @@ export default function RecallCenterPage() {
                   {traceResult ? 'The batch journey is ready below.' : ''}
                 </span>
                 {traceResult && selectedLot && (
-                  <BatchJourney batch={selectedLot} result={traceResult} />
+                  <BatchJourney
+                    batch={selectedLot}
+                    result={traceResult}
+                    onInspectInputs={
+                      traceResult.direction === 'trace-forward' ? inspectBatchInputs : undefined
+                    }
+                    onReturnToForwardTrace={
+                      traceResult.direction === 'trace-back' && forwardTrace
+                        ? returnToForwardTrace
+                        : undefined
+                    }
+                  />
                 )}
                 {traceResult?.direction === 'trace-forward' &&
                   selectedLot &&
