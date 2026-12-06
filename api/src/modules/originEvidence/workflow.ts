@@ -70,6 +70,7 @@ type Shipment = {
   seller_organization_id: string;
   buyer_organization_id: string;
   quantity_kg: string;
+  batch_id: string | null;
   current_milestone: (typeof milestoneOrder)[number];
   status: string;
 };
@@ -80,8 +81,9 @@ async function scopedShipment(id: string, organizationId: string, client?: PoolC
     rows: [shipment],
   } = await execute<Shipment>(
     `SELECT c.seller_organization_id,c.buyer_organization_id,c.quantity_kg,
-      sh.current_milestone,c.status
+      sh.current_milestone,c.status,h.batch_id
      FROM shipments sh JOIN sales_contracts c ON c.id=sh.contract_id
+     LEFT JOIN batch_holdings h ON h.id=c.holding_id
      WHERE sh.id=$1 AND $2::uuid IN (c.seller_organization_id,c.buyer_organization_id)
      ${client ? 'FOR UPDATE OF sh' : ''}`,
     [id, organizationId],
@@ -139,6 +141,12 @@ export async function getOriginEvidence(req: Request, res: Response, next: NextF
         : null;
     res.set('Cache-Control', 'private, no-store').json({
       shipmentId: id,
+      contractTrace: shipment.batch_id
+        ? {
+            batchId: shipment.batch_id,
+            quantityKg: Number(shipment.quantity_kg),
+          }
+        : null,
       canSubmit:
         canWrite &&
         shipment.seller_organization_id === org &&

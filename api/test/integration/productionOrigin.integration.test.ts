@@ -132,7 +132,9 @@ it('turns plot-linked harvest into marketplace stock and submits its recorded pr
   const dispatch = () =>
     supplier.post(`/shipments/${shipment}/milestones`, { milestone: 'loaded' });
   expect((await dispatch()).body.code).toBe('ORIGIN_EVIDENCE_HOLD');
-  expect((await buyer.get(path)).body.preparedEvidence).toBeNull();
+  const buyerWorkspace = (await buyer.get(path)).body;
+  expect(buyerWorkspace.preparedEvidence).toBeNull();
+  expect(buyerWorkspace.contractTrace).toEqual({ batchId: produced.body.batchId, quantityKg: 120 });
   const draft = (await supplier.get(path)).body.preparedEvidence;
   expect(draft.productionPeriod).toBe('2026-11-20 to 2026-11-20');
   expect(draft.activities).toHaveLength(4);

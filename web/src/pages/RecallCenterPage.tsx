@@ -23,6 +23,7 @@ export default function RecallCenterPage() {
   const [searchParams] = useSearchParams();
   const originPlotId = searchParams.get('originPlotId') || undefined;
   const requestedBatch = searchParams.get('batch') || '';
+  const requestedQuantity = Number(searchParams.get('quantity'));
   const canManageRecalls = canDo('recall.manage');
   const canInvestigate = canDo('batch.read');
   const [traceError, setTraceError] = useState('');
@@ -136,6 +137,17 @@ export default function RecallCenterPage() {
         setLots(page.items);
         setLotNextCursor(page.nextCursor);
         setSelectedLotId(page.items[0]?.id || '');
+        const batch = page.items.find((item) => item.batchId === requestedBatch);
+        if (
+          batch &&
+          lotSearch === requestedBatch &&
+          requestedQuantity > 0 &&
+          requestedQuantity <= batch.quantityKg
+        ) {
+          setSelectedLotId(batch.id);
+          setTraceQuantity(String(requestedQuantity));
+          setShowTraceQuantity(true);
+        }
         setRecallLotId(page.items[0]?.id || '');
       })
       .catch((err) => {
@@ -148,7 +160,15 @@ export default function RecallCenterPage() {
       active = false;
       traceRequest.current += 1;
     };
-  }, [canInvestigate, lotSearch, lotCursors, lotRefresh, user?.id]);
+  }, [
+    canInvestigate,
+    lotSearch,
+    lotCursors,
+    lotRefresh,
+    user?.id,
+    requestedBatch,
+    requestedQuantity,
+  ]);
 
   const calculateTrace = async () => {
     if (!selectedLot || traceBusy) return;

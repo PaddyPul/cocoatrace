@@ -48,6 +48,7 @@ type PlotImpact = {
 };
 type Workspace = {
   shipmentId: string;
+  contractTrace?: { batchId: string; quantityKg: number } | null;
   canSubmit: boolean;
   canReview: boolean;
   canViewImpact: boolean;
@@ -188,6 +189,17 @@ export default function ShipmentOriginEvidence({ shipmentId }: { shipmentId: str
         </button>
       )}
       {data && !current && <p>No origin evidence has been submitted for this shipment.</p>}
+      {data?.contractTrace && canDo('batch.read') && (
+        <Link
+          className="btn"
+          to={`/recalls?${new URLSearchParams({
+            batch: data.contractTrace.batchId,
+            quantity: String(data.contractTrace.quantityKg),
+          })}`}
+        >
+          Trace the contracted {data.contractTrace.quantityKg} kg
+        </Link>
+      )}
       {data?.canReview && current && !current.decision && (
         <p role="status">
           Buyer action required. Review revision {current.revision} before dispatch.
