@@ -1,3 +1,5 @@
+import correctedOrigin from '../fixtures/origin-evidence/karatina-corrected.json';
+import unresolvedOrigin from '../fixtures/origin-evidence/karatina-unresolved.json';
 import {incoterms,transportPermissions} from '../../src/modules/transport/responsibilities';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
@@ -36,6 +38,8 @@ const get=(path:string,parameters:Record<string,string>={},who=seller)=>request(
 beforeAll(async()=>{seller=await actor();buyer=await actor();outsider=await actor();own=await stock(seller,1005);foreign=await stock(outsider,1);});
 afterAll(async()=>{
   for(const row of stocks){
+    await query('DELETE FROM shipment_origin_allocations WHERE shipment_id=ANY($1::uuid[])',[row.shipments]);
+    await query('DELETE FROM shipment_origin_evidence WHERE shipment_id=ANY($1::uuid[])',[row.shipments]);
     await query('DELETE FROM shipments WHERE id=ANY($1::uuid[])',[row.shipments]);
     await query('DELETE FROM payment_requests WHERE contract_id=ANY($1::uuid[])',[row.contracts]);
     await query('DELETE FROM sales_contracts WHERE id=ANY($1::uuid[])',[row.contracts]);
@@ -83,6 +87,50 @@ describe('paged transport and responsibility boundaries',()=>{
    const buyerWrite=await request(app).post('/shipments/'+id+'/milestones').set('Authorization',`Bearer ${buyer.token}`).send({milestone:'cargo_ready'});expect(buyerWrite.status,buyerWrite.body.code).toBe(403);
    const sellerWrite=await request(app).post('/shipments/'+id+'/milestones').set('Authorization',`Bearer ${seller.token}`).send({milestone:'delivered'});expect(sellerWrite.status,sellerWrite.body.code).toBe(403);
   expect((await query('SELECT COUNT(*)::int AS count FROM shipment_milestones WHERE shipment_id=$1',[id])).rows[0].count).toBe(0);
+ });
+ it('keeps origin evidence private and gates dispatch on the current buyer-approved revision', async () => {
+  const id = own.shipments[3];
+  const path = `/shipments/${id}/origin-evidence`;
+  const post = (url: string, who: Actor, body: object) =>
+    request(app).post(url).set('Authorization', `Bearer ${who.token}`).send(body);
+  await query(`UPDATE sales_contracts SET quantity_kg=240,incoterm='FOB'
+    WHERE id=(SELECT contract_id FROM shipments WHERE id=$1)`, [id]);
+
+  expect((await get(path, {}, outsider)).status).toBe(404);
+  expect((await get(path, {}, buyer)).body.current).toBeNull();
+  expect((await post(path, buyer, { baseRevision: 0, evidence: unresolvedOrigin })).status).toBe(403);
+
+  const first = await post(path, seller, { baseRevision: 0, evidence: unresolvedOrigin });
+  expect(first.status, JSON.stringify(first.body)).toBe(201);
+  const approve = (revision: number, who = buyer) =>
+    post(`${path}/review`, who, { revision, decision: 'accepted', note: 'Reviewed synthetic evidence' });
+  const dispatch = () => post(`/shipments/${id}/milestones`, seller, { milestone: 'loaded' });
+  expect((await approve(1)).status).toBe(409);
+  expect((await dispatch()).body.code).toBe('ORIGIN_EVIDENCE_HOLD');
+  expect((await post(`${path}/review`, buyer,
+    { revision: 1, decision: 'changes_requested', note: 'Missing plot' })).status).toBe(200);
+
+  const edits = await Promise.all([
+    post(path, seller, { baseRevision: 1, evidence: correctedOrigin }),
+    post(path, seller, { baseRevision: 1, evidence: correctedOrigin }),
+  ]);
+  expect(edits.map(result => result.status).sort()).toEqual([201, 409]);
+  expect((await approve(1)).status).toBe(409);
+  expect((await approve(2, seller)).status).toBe(403);
+  expect((await approve(2)).status).toBe(200);
+  const accepted = await get(path, {}, buyer);
+  expect(accepted.body.current).toMatchObject({
+    revision: 2,
+    decision: 'accepted',
+    assessment: { shipmentGrams: 240000, plotIds: ['A', 'B', 'C'], blockers: [] },
+  });
+  expect(accepted.body.current.geolocation.features).toHaveLength(3);
+  expect(accepted.body.history.map((row: { decision: string }) => row.decision))
+    .toEqual(['accepted', 'changes_requested']);
+  expect((await dispatch()).body.code).not.toBe('ORIGIN_EVIDENCE_HOLD');
+
+  expect((await post(path, seller, { baseRevision: 2, evidence: correctedOrigin })).status).toBe(201);
+  expect((await dispatch()).body.code).toBe('ORIGIN_EVIDENCE_HOLD');
  });
  it('validates inputs and permissions without broadening logistics or read-all access',async()=>{
   for(const invalid of [{limit:'101'},{direction:'foreign'},{status:'invalid'},{milestone:'invented'},{search:'x'.repeat(81)}] as Record<string,string>[])expect((await get('/shipments/page',invalid)).status).toBe(400);

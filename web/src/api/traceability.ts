@@ -80,6 +80,7 @@ export const recalls = {
     instructions: string;
     severity: 'advisory' | 'warning' | 'critical';
     batchIds?: string[];
+    originPlotId?: string;
     lots?: Array<{ lotId: string; quantityKg?: number }>;
   }) => api<import('../types').RecallNotice>('POST', '/recalls', data),
   response: (id: string, parameters: Record<string, string> = {}) =>

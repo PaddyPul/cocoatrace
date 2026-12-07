@@ -1,3 +1,5 @@
+import ProductionForm from '../components/production/ProductionForm';
+import type { FarmPlot } from '../api/sources';
 import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useEffect, useState } from 'react';
@@ -14,6 +16,23 @@ import { Search, X } from 'lucide-react';
 import { useCatalogPage } from '../components/catalog/useCatalogPage';
 import PageNavigation from '../components/catalog/PageNavigation';
 import FarmPicker from '../components/catalog/FarmPicker';
+const activities: Record<string, string> = {
+  harvest: 'Harvest',
+  intake: 'Supplier intake',
+  process: 'Process',
+  blend: 'Aggregate or blend',
+  package: 'Pack or split',
+  repack: 'Repack',
+  unknown: 'Unknown',
+};
+const readiness: Record<string, string> = {
+  ready: 'Ready to use',
+  no_stock: 'No stock available here',
+  recalled: 'On recall hold',
+  needs_release: 'Release this batch first',
+  needs_source: 'Source or field plot missing',
+  committed: 'Stock listed or reserved',
+};
 function Err({ msg }: { msg: string }) {
   return <p role="alert">{msg}</p>;
 }
@@ -22,22 +41,30 @@ export default function BatchesPage() {
   const { user, canDo } = useAuthCtx();
   const { toast } = useToast();
   const [search, setSearch] = useState('');
-  const page = useCatalogPage(batchesApi.page, { search });
+  const [activity, setActivity] = useState('');
+  const page = useCatalogPage(batchesApi.page, { search, ...(activity ? { activity } : {}) });
   const { items: data, loading, error, refresh: refetch } = page;
   const batches = data as Batch[];
   const filtered = batches;
 
   // Create batch modal
   const [showCreate, setShowCreate] = useState(false);
+  const [showProduction, setShowProduction] = useState(false);
+  const [harvestPlot, setHarvestPlot] = useState('');
+  const [plots, setPlots] = useState<FarmPlot[]>([]);
+  const [plotCursor, setPlotCursor] = useState<string | null>(null);
+  const [plotNext, setPlotNext] = useState<string | null>(null);
+  const [plotError, setPlotError] = useState('');
+
   const [cbFarmId, setCbFarmId] = useState('');
   const [cbCrop, setCbCrop] = useState('');
   const [cbHarvestDate, setCbHarvestDate] = useState('');
-  const [cbQty, setCbQty] = useState(0);
+  const [cbQty, setCbQty] = useState('');
   const [cbMoisture, setCbMoisture] = useState('');
   const [cbGrade, setCbGrade] = useState('');
   const [cbLoading, setCbLoading] = useState(false);
   const [cbError, setCbError] = useState('');
-  const [createdBatchId, setCreatedBatchId] = useState<string | null>(null);
+  const [createdBatch, setCreatedBatch] = useState<{ id: string; quantityKg: number } | null>(null);
   const [cropChoices, setCropChoices] = useState<string[]>([]);
   const [cropReadError, setCropReadError] = useState('');
   const [cropLoading, setCropLoading] = useState(false);
@@ -74,6 +101,37 @@ export default function BatchesPage() {
     };
   }, [cbFarmId]);
 
+  useEffect(() => {
+    let active = true;
+    if (!cbFarmId || !showCreate) return;
+    farmsApi
+      .plotsPage(cbFarmId, { limit: '50', ...(plotCursor ? { cursor: plotCursor } : {}) })
+      .then((result) => {
+        if (
+          !result ||
+          !Array.isArray(result.items) ||
+          typeof result.hasMore !== 'boolean' ||
+          !(
+            result.nextCursor === null ||
+            (typeof result.nextCursor === 'string' && result.nextCursor.length > 0)
+          ) ||
+          result.hasMore !== (result.nextCursor !== null)
+        )
+          throw new Error('Invalid field plot response.');
+        if (active) {
+          setPlots((current) => (plotCursor ? [...current, ...result.items] : result.items));
+          setPlotNext(result.nextCursor);
+          setPlotError('');
+        }
+      })
+      .catch((error: Error) => {
+        if (active) setPlotError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cbFarmId, showCreate, plotCursor]);
+
   useUnsavedChanges(
     Boolean(
       showCreate && (cbFarmId || cbCrop.trim() || cbHarvestDate || cbQty || cbMoisture || cbGrade),
@@ -88,9 +146,13 @@ export default function BatchesPage() {
     discardBatch(() => {
       setShowCreate(false);
       setCbFarmId('');
+      setHarvestPlot('');
+      setPlotCursor(null);
+      setPlotNext(null);
+      setPlots([]);
       setCbCrop('');
       setCbHarvestDate('');
-      setCbQty(0);
+      setCbQty('');
       setCbMoisture('');
       setCbGrade('');
       setCbError('');
@@ -98,8 +160,16 @@ export default function BatchesPage() {
 
   const handleCreateBatch = async () => {
     if (cropLoading) return;
-    if (!cbFarmId || !cbCrop.trim() || !cbHarvestDate || !cbQty || cbQty <= 0) {
+    if (!cbFarmId || !cbCrop.trim() || !cbHarvestDate || !cbQty || !(Number(cbQty) > 0)) {
       setCbError('Farm, crop, harvest date, and quantity are required');
+      return;
+    }
+    const selectedCrops = plots.find((plot) => plot.id === harvestPlot)?.crops ?? [];
+    if (
+      selectedCrops.length &&
+      !selectedCrops.some((crop) => crop.trim().toLowerCase() === cbCrop.trim().toLowerCase())
+    ) {
+      setCbError('The crop does not match the selected field plot. Check the source records.');
       return;
     }
     setCbLoading(true);
@@ -107,6 +177,7 @@ export default function BatchesPage() {
     try {
       const batch = await batchesApi.create({
         farmId: cbFarmId,
+        plotIds: harvestPlot ? [harvestPlot] : undefined,
         crop: cbCrop.trim(),
         harvestDate: cbHarvestDate,
         quantityKg: Number(cbQty),
@@ -115,12 +186,16 @@ export default function BatchesPage() {
       });
       setShowCreate(false);
       setCbFarmId('');
+      setHarvestPlot('');
+      setPlotCursor(null);
+      setPlotNext(null);
+      setPlots([]);
       setCbCrop('');
       setCbHarvestDate('');
-      setCbQty(0);
+      setCbQty('');
       setCbMoisture('');
       setCbGrade('');
-      setCreatedBatchId(batch.id);
+      setCreatedBatch({ id: batch.id, quantityKg: Number(cbQty) });
       refetch();
       toast('success', 'Batch created successfully');
     } catch (e: any) {
@@ -129,6 +204,21 @@ export default function BatchesPage() {
       setCbLoading(false);
     }
   };
+
+  if (showProduction)
+    return (
+      <Layout currentPage="Production">
+        <button type="button" className="btn mb-4" onClick={() => setShowProduction(false)}>
+          Back to batches
+        </button>
+        <ProductionForm
+          key={`${user?.organizationId}.${user?.id}`}
+          draftOwner={`${user?.organizationId}.${user?.id}`}
+          onViewBatch={(batchId) => navigate(`/batches/${batchId}`)}
+          onCreated={(batchId) => navigate(`/batches/${batchId}`)}
+        />
+      </Layout>
+    );
 
   return (
     <Layout currentPage="batches">
@@ -153,9 +243,29 @@ export default function BatchesPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <label className="block">
+            Activity
+            <select
+              className="form-select"
+              value={activity}
+              onChange={(event) => setActivity(event.target.value)}
+            >
+              <option value="">All activities</option>
+              {Object.entries(activities).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="text-xs text-text-muted">
             {filtered.length} on this page · batch{filtered.length !== 1 ? 'es' : ''}
           </div>
+          {canDo('batch.create') && canDo('holding.create') && (
+            <button className="btn btn-sm" onClick={() => setShowProduction(true)}>
+              Record production
+            </button>
+          )}
           {canDo('batch.create') && (
             <button className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
               + Create Batch
@@ -171,10 +281,12 @@ export default function BatchesPage() {
             <thead>
               <tr>
                 <th>Batch ID</th>
-                <th>Farm</th>
-                <th>Harvest Date</th>
-                <th>Qty (kg)</th>
+                <th>Product and activity</th>
+                <th>Source</th>
+                <th>Recorded date</th>
+                <th>Batch / available holdings (kg)</th>
                 <th>Grade</th>
+                {canDo('batch.create') && <th>Use in production</th>}
                 <th>Status</th>
                 <th></th>
               </tr>
@@ -188,10 +300,45 @@ export default function BatchesPage() {
                     onClick={() => navigate(`/batches/${b.id}`)}
                   >
                     <td className="font-mono text-[11px]">{b.id.slice(0, 13)}…</td>
-                    <td className="text-text-primary font-medium">{b.farm_name || '—'}</td>
-                    <td>{fmtDate(b.harvest_date)}</td>
-                    <td>{(b.quantity_kg || 0).toLocaleString()}</td>
+                    <td>
+                      {b.crop}
+                      <br />
+                      {activities[b.activity ?? 'unknown']}
+                      {b.production_reference && <> · {b.production_reference}</>}
+                    </td>
+                    <td className="text-text-primary font-medium">
+                      {b.farm_name ?? b.source_name ?? 'Source unavailable'}
+                      {b.plot_codes?.length ? (
+                        <>
+                          <br />
+                          {b.plot_codes.join(', ')}
+                        </>
+                      ) : b.activity === 'harvest' ? (
+                        <>
+                          <br />
+                          Field plot missing
+                        </>
+                      ) : null}
+                    </td>
+                    <td>
+                      {fmtDate(b.harvest_date)}
+                      <br />
+                      {b.activity === 'harvest'
+                        ? 'Harvest'
+                        : b.activity === 'intake'
+                          ? 'Intake'
+                          : b.activity === 'unknown'
+                            ? 'Date recorded'
+                            : 'Production'}
+                    </td>
+                    <td>
+                      {Number(b.quantity_kg).toLocaleString()} /{' '}
+                      {Number(b.held_available_kg ?? 0).toLocaleString()}
+                    </td>
                     <td>{b.grade || '—'}</td>
+                    {canDo('batch.create') && (
+                      <td>{readiness[b.production_readiness ?? ''] ?? 'Unknown'}</td>
+                    )}
                     <td>
                       <StatusBadge status={b.organic_claim_status} />
                     </td>
@@ -206,7 +353,7 @@ export default function BatchesPage() {
                     </td>
                   </tr>
                 ))
-              ) : !search && page.pageNumber === 1 ? (
+              ) : !search && !activity && page.pageNumber === 1 ? (
                 <tr>
                   <td colSpan={99}>
                     <EmptyState
@@ -266,9 +413,44 @@ export default function BatchesPage() {
                 disabled={cbLoading}
                 onChange={(farm) => {
                   setCbFarmId(farm?.id || '');
+                  setHarvestPlot('');
+                  setPlots([]);
+                  setPlotCursor(null);
+                  setPlotNext(null);
+
                   setCbCrop('');
                 }}
               />
+              {cbFarmId && (
+                <>
+                  <label className="block">
+                    Harvest plot
+                    <select
+                      className="form-select"
+                      value={harvestPlot}
+                      disabled={cbLoading}
+                      onChange={(event) => {
+                        const plot = plots.find((item) => item.id === event.target.value);
+                        setHarvestPlot(event.target.value);
+                        if (plot?.crops.length === 1) setCbCrop(plot.crops[0]);
+                      }}
+                    >
+                      <option value="">Choose a plot for production tracing</option>
+                      {plots.map((plot) => (
+                        <option key={plot.id} value={plot.id}>
+                          {plot.plot_code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {plotNext && (
+                    <button type="button" className="btn" onClick={() => setPlotCursor(plotNext)}>
+                      Load more plots
+                    </button>
+                  )}
+                  {plotError && <p role="alert">{plotError}</p>}
+                </>
+              )}
               <input
                 type="date"
                 className="form-input"
@@ -276,25 +458,28 @@ export default function BatchesPage() {
                 onChange={(e) => setCbHarvestDate(e.target.value)}
               />
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 className="form-input"
                 placeholder="Quantity (kg) *"
                 value={cbQty || ''}
-                onChange={(e) => setCbQty(Number(e.target.value))}
+                onChange={(e) => setCbQty(e.target.value)}
               />
               <input
                 className="form-input"
                 aria-label="Batch crop"
-                placeholder="Crop from the selected farm plots *"
+                placeholder="Crop from the selected field plot *"
                 list="farm-crop-options"
                 value={cbCrop}
                 onChange={(e) => setCbCrop(e.target.value)}
                 disabled={cropLoading}
               />
               <datalist id="farm-crop-options">
-                {cropChoices.map((crop) => (
-                  <option key={crop} value={crop} />
-                ))}
+                {(plots.find((plot) => plot.id === harvestPlot)?.crops ?? cropChoices).map(
+                  (crop) => (
+                    <option key={crop} value={crop} />
+                  ),
+                )}
               </datalist>
               {cropLoading && <p role="status">Reading crops from the farm plots…</p>}
               {cropReadError && <p role="alert">{cropReadError}</p>}
@@ -347,24 +532,24 @@ export default function BatchesPage() {
         </WorkspaceDialog>
       )}
 
-      {createdBatchId && (
-        <WorkspaceDialog label="Batch created" onClose={() => setCreatedBatchId(null)}>
+      {createdBatch && (
+        <WorkspaceDialog label="Batch created" onClose={() => setCreatedBatch(null)}>
           <div className="modal">
             <div className="text-center py-6">
               <div className="text-3xl mb-3">📦</div>
               <div className="text-lg font-semibold text-brand-400 mb-1">Batch Created!</div>
               <p className="text-xs text-text-muted mb-5">
-                You can now list this batch on the marketplace for buyers.
+                Recorded harvest weight · {createdBatch.quantityKg} kg
               </p>
               <div className="flex gap-2 justify-center">
-                <button className="btn" onClick={() => setCreatedBatchId(null)}>
+                <button className="btn" onClick={() => setCreatedBatch(null)}>
                   Done
                 </button>
                 <button
                   className="btn btn-primary"
                   onClick={() => {
-                    setCreatedBatchId(null);
-                    navigate(`/batches/${createdBatchId}`);
+                    setCreatedBatch(null);
+                    navigate(`/batches/${createdBatch.id}`);
                   }}
                 >
                   List on Marketplace →

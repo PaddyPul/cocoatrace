@@ -18,6 +18,11 @@ export interface Batch {
   id: string;
   farm_id?: string | null;
   farm_name?: string;
+  activity?: string;
+  production_reference?: string | null;
+  production_readiness?: string;
+  plot_codes?: string[];
+  held_available_kg?: number | string;
   current_holder_id: string;
   harvest_date: string;
   quantity_kg: number;

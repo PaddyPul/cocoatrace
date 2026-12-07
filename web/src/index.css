@@ -4,7 +4,7 @@
 
 @layer base {
   * { @apply box-border m-0 p-0; }
-  html { @apply bg-surface-darker; }
+  html { @apply bg-surface-darker; color-scheme: dark; }
   body { @apply bg-surface-darker text-text-primary text-sm leading-relaxed antialiased; }
   a { @apply text-inherit no-underline; }
   input, select, textarea { @apply text-sm; }
@@ -32,9 +32,10 @@
 
   .form-field { @apply mb-4; }
   .form-label { @apply block text-[10px] font-bold text-text-muted uppercase tracking-[0.14em] mb-2; }
-  .form-input { @apply min-h-10 w-full bg-surface-darker/80 border border-border-strong rounded-lg text-text-primary px-3 py-2.5 outline-none transition-colors placeholder:text-text-muted/60; }
+  .form-input { @apply min-h-10 w-full bg-surface-darker border border-border-strong rounded-lg text-text-primary px-3 py-2.5 outline-none transition-colors placeholder:text-text-secondary; }
   .form-input:focus { @apply border-brand-400 bg-surface-darker; }
-  .form-select { @apply form-input appearance-none cursor-pointer; }
+  .form-select { @apply form-input cursor-pointer; }
+  .form-select option { @apply bg-surface-darker text-text-primary; }
 
   .table-wrap { @apply bg-surface border border-border rounded-2xl overflow-x-auto p-4 sm:p-5 mb-6 shadow-sm shadow-black/10; }
   table { @apply w-full border-collapse; }

@@ -87,6 +87,7 @@ export default function FarmBatches({ farmId }: { farmId: string }) {
             >
               {batch.id.slice(0, 8)} · {batch.crop} · {batch.quantity_kg} kg{' '}
               <StatusBadge status={batch.organic_claim_status} />
+              <span className="block">{batch.plot_codes?.join(', ') || 'Field plot missing'}</span>
             </button>
           ))}
           {!page.items.length && <p role="status">No batches on this page.</p>}

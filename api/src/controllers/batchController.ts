@@ -5,6 +5,7 @@ import { Request, Response } from 'express';
 import { attestBatchRecord } from '../modules/trust/certification';
 import {
   BatchWorkflowError,
+  correctUnusedHarvestWeight,
   publishBatchInventory,
   registerHarvestBatch,
   registerDirectInventory,
@@ -58,4 +59,12 @@ export async function getBatch(req: Request, res: Response): Promise<void> {
 
 export async function attestBatch(req: Request, res: Response): Promise<void> {
   res.status(201).json(await attestBatchRecord(req.user!, req.params.id as string, req.body));
+}
+
+export async function correctHarvestWeight(req: Request, res: Response): Promise<void> {
+  try {
+    res.json(await correctUnusedHarvestWeight(req.user!, String(req.params.id), req.body));
+  } catch (error) {
+    respondWorkflowError(error, res);
+  }
 }

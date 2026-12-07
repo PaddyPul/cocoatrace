@@ -687,13 +687,14 @@ function normalized(value?: string) {
 function score(item: Listing) {
   let value = 55;
   if (isReviewed(item.trust?.organic)) value += 20;
-  if (item.farm_region || item.source_country) value += 10;
+  if (item.farm_region || item.farm_country || item.source_country) value += 10;
   return value;
 }
 function gaps(item: Listing, request?: SourcingRequest) {
   const items: string[] = [];
   if (!request) {
-    if (!item.farm_region && !item.source_country) items.push('origin not recorded');
+    if (!item.farm_region && !item.farm_country && !item.source_country)
+      items.push('origin not recorded');
     return items;
   }
   if (normalized(item.crop) !== normalized(request.commodity)) items.push('commodity mismatch');

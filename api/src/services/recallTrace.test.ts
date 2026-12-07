@@ -77,6 +77,13 @@ describe('quantity-aware recall tracing', () => {
       ['SOURCE-1', 2800],
       ['SOURCE-2', 1866.667],
     ]);
+    expect(result.links).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ from: 'p1', to: 'f1', inputKg: 4200 }),
+        expect.objectContaining({ from: 's1', to: 'p1', inputKg: 2800 }),
+      ]),
+    );
+    expect(result.links.some((link) => link.to === 'f2')).toBe(false);
     expect(result.exactness).toBe('declared');
   });
 
@@ -86,6 +93,13 @@ describe('quantity-aware recall tracing', () => {
     const packA = result.impactedLots.find((lot) => lot.id === 'f1')!;
     // 3,000 / 10,000 of SOURCE-1 is suspect. Of its 6,000 kg allocation,
     // 1,800 kg is suspect; the 9,000 / 10,000 process yield produces 1,620 kg.
+    expect(result.links).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ from: 's1', to: 'p1', inputKg: 6000 }),
+        expect.objectContaining({ from: 'p1', to: 'f1' }),
+      ]),
+    );
+    expect(result.links.some((link) => link.from === 's2')).toBe(false);
     expect(liquor.sourceEquivalentKg).toBe(1620);
     expect(liquor.recallQuantityKg).toBe(9000);
     expect(packA.sourceEquivalentKg).toBe(720);

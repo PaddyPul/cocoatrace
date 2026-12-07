@@ -151,7 +151,10 @@ export function recordDistribution(
   ],
 ) {
   return client.query<Record<string, unknown>>(
-    `INSERT INTO lot_distributions(lot_id,shipment_id,recipient_organization_id,quantity_kg,distribution_reference,dispatched_at) SELECT ml.id,$1,$2,$3,$4,COALESCE((SELECT recorded_at FROM shipment_milestones WHERE shipment_id=$1 AND milestone IN('loaded','departed') ORDER BY recorded_at LIMIT 1),NOW()) FROM batch_holdings h JOIN material_lots ml ON ml.batch_id=h.batch_id WHERE h.id=$5 ON CONFLICT(distribution_reference) DO UPDATE SET recipient_organization_id=EXCLUDED.recipient_organization_id,quantity_kg=EXCLUDED.quantity_kg`,
+    `INSERT INTO lot_distributions(lot_id,shipment_id,recipient_organization_id,quantity_kg,distribution_reference,dispatched_at) SELECT ml.id,$1,$2,$3,$4,COALESCE((SELECT recorded_at FROM shipment_milestones WHERE shipment_id=$1 AND milestone IN('loaded','departed') ORDER BY recorded_at LIMIT 1),NOW()) FROM batch_holdings h JOIN material_lots ml ON ml.batch_id=h.batch_id WHERE h.id=$5 AND NOT EXISTS (
+       SELECT 1 FROM origin_lots origin JOIN shipment_origin_allocations allocation ON allocation.lot_id=origin.lot_id
+       WHERE origin.lot_id=ml.id AND allocation.shipment_id=$1
+     ) ON CONFLICT(distribution_reference) DO UPDATE SET recipient_organization_id=EXCLUDED.recipient_organization_id,quantity_kg=EXCLUDED.quantity_kg`,
     parameters,
   );
 }

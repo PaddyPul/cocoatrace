@@ -1,3 +1,4 @@
+import productionRoutes from './modules/production/routes';
 import 'express-async-errors';
 import express from 'express';
 import cors from 'cors';
@@ -120,6 +121,7 @@ app.use(orgRoutes);
 app.use(farmRoutes);
 app.use(certRoutes);
 app.use(batchRoutes);
+app.use(productionRoutes);
 app.use(holdingRoutes);
 app.use(listingRoutes);
 app.use(contractRoutes);

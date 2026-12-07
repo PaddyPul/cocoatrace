@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { closeout, validatePlan } from './sonar-closeout.mjs';
 
 const plan = JSON.parse(fs.readFileSync('docs/quality/sonar-closeout-2026-10-25.json', 'utf8'));
@@ -49,15 +50,35 @@ function fixture(options = {}) {
 }
 
 test('47-item review manifest preserves exact source scope and individual decisions', () => {
-  validatePlan(plan, (file) => fs.readFileSync(file));
-  validatePlan(plan, (file) => fs.readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n'));
+  validatePlan(plan);
+  for (const issue of plan.issues) {
+    if (issue.disposition !== 'SOURCE_FIX') assert.match(issue.sourceSha256, /^[a-f0-9]{64}$/);
+  }
   const wrong = structuredClone(plan);
   wrong.issues[0].path = '../outside';
   assert.throws(() => validatePlan(wrong), /Invalid/);
-  assert.throws(() => validatePlan(plan, () => Buffer.from('changed')), /source changed/);
   const duplicate = structuredClone(plan);
   duplicate.issues[1].id = duplicate.issues[0].id;
   assert.throws(() => validatePlan(duplicate), /Invalid/);
+});
+test('source hashes accept Windows line endings and reject edits after review', () => {
+  const reviewedSources = new Map(
+    plan.issues.map(({ path }) => [path, `Reviewed source for ${path}\n`]),
+  );
+  const snapshot = structuredClone(plan);
+  for (const issue of snapshot.issues) {
+    if (issue.disposition === 'SOURCE_FIX') continue;
+    issue.sourceSha256 = createHash('sha256').update(reviewedSources.get(issue.path)).digest('hex');
+  }
+  const read = (file) => reviewedSources.get(file);
+  validatePlan(snapshot, read);
+  validatePlan(snapshot, (file) => read(file).replace(/\n/g, '\r\n'));
+
+  const changed = snapshot.issues.find(({ disposition }) => disposition !== 'SOURCE_FIX').path;
+  reviewedSources.set(changed, 'Edited after review\n');
+  assert.throws(() => validatePlan(snapshot, read), {
+    message: `Reviewed source changed: ${changed}`,
+  });
 });
 test('default live preflight reads all 47 identities and never writes', async () => {
   const api = fixture();

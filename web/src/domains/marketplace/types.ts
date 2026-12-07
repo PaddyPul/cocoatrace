@@ -1,6 +1,7 @@
 import type { TrustSummary } from '../trust/types';
 
 export interface Listing {
+  published_origin_slug?: string | null;
   match_score?: number;
   expires_at?: string | null;
   renewed_at?: string | null;

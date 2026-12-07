@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import { sensitiveActionLimit } from '../../middleware/security';
 import { Router } from 'express';
 import { requireAuth, requirePermission } from '../../middleware/auth';
@@ -53,6 +54,7 @@ router.post(
         );
       }
       await assertBatchNotRecalled(client, holding.batch_id);
+      await assertFinishedBatchReleased(client, holding.batch_id);
       // Revalidate against the database clock after waiting for inventory locks.
       const time = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now;
       renewalInput(req.body, new Date(time).getTime());

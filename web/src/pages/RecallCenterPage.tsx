@@ -1,8 +1,9 @@
+import BatchJourney from '../components/recalls/BatchJourney';
 import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
-import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowRight, GitBranch, PackagePlus, Plus, Sprout, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, GitBranch, PackagePlus, Plus, Sprout, Truck, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import RecallRegister from '../components/catalog/RecallRegister';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import Layout from '../components/layout/Layout';
@@ -19,6 +20,10 @@ export default function RecallCenterPage() {
   const { toast } = useToast();
   const { canDo, user } = useAuthCtx();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const originPlotId = searchParams.get('originPlotId') || undefined;
+  const requestedBatch = searchParams.get('batch') || '';
+  const requestedQuantity = Number(searchParams.get('quantity'));
   const canManageRecalls = canDo('recall.manage');
   const canInvestigate = canDo('batch.read');
   const [traceError, setTraceError] = useState('');
@@ -42,6 +47,7 @@ export default function RecallCenterPage() {
     instructions: string;
     severity: 'advisory' | 'warning' | 'critical';
     acknowledgementDeadlineHours: number;
+    originPlotId?: string;
     lots: { lotId: string; quantityKg: number | undefined }[];
   } | null>(null);
   const [title, setTitle] = useState('');
@@ -55,8 +61,23 @@ export default function RecallCenterPage() {
   const [traceMode, setTraceMode] = useState<'trace-back' | 'trace-forward'>('trace-forward');
   const [selectedLotId, setSelectedLotId] = useState('');
   const [traceQuantity, setTraceQuantity] = useState('');
+  const [showTraceQuantity, setShowTraceQuantity] = useState(false);
+  const [traceCheckError, setTraceCheckError] = useState<{
+    message: string;
+    detail?: string;
+  } | null>(null);
   const [traceBusy, setTraceBusy] = useState(false);
-  const [traceResult, setTraceResult] = useState<TraceBackResult | RecallImpactResult | null>(null);
+  const traceRequest = useRef(0);
+  const [traceAnswer, setTraceAnswer] = useState<{
+    actorId?: string;
+    result: TraceBackResult | RecallImpactResult;
+  } | null>(null);
+  const [forwardTrace, setForwardTrace] = useState<{
+    batch: MaterialLot;
+    result: RecallImpactResult;
+    quantity: string;
+  } | null>(null);
+  const traceResult = traceAnswer?.actorId === user?.id ? traceAnswer?.result : undefined;
   const selectedLot = lots.find((lot) => lot.id === selectedLotId);
 
   const dirty =
@@ -91,18 +112,22 @@ export default function RecallCenterPage() {
 
   useEffect(() => {
     setLotCursors([undefined]);
-    setLotSearch('');
-    setLotSearchDraft('');
-  }, [user?.id]);
+    setLotSearch(requestedBatch);
+    setLotSearchDraft(requestedBatch);
+    if (requestedBatch) setTraceMode('trace-back');
+  }, [user?.id, requestedBatch]);
 
   useEffect(() => {
     let active = true;
     setLotLoading(true);
+    setTraceBusy(false);
     setTraceError('');
+    setTraceCheckError(null);
+    setShowTraceQuantity(false);
     setLots([]);
     setSelectedLotId('');
     setRecallLotId('');
-    setTraceResult(null);
+    setTraceAnswer(null);
     setLotNextCursor(null);
     setTraceQuantity('');
     setRecallQuantity('');
@@ -117,6 +142,17 @@ export default function RecallCenterPage() {
         setLots(page.items);
         setLotNextCursor(page.nextCursor);
         setSelectedLotId(page.items[0]?.id || '');
+        const batch = page.items.find((item) => item.batchId === requestedBatch);
+        if (
+          batch &&
+          lotSearch === requestedBatch &&
+          requestedQuantity > 0 &&
+          requestedQuantity <= batch.quantityKg
+        ) {
+          setSelectedLotId(batch.id);
+          setTraceQuantity(String(requestedQuantity));
+          setShowTraceQuantity(true);
+        }
         setRecallLotId(page.items[0]?.id || '');
       })
       .catch((err) => {
@@ -127,36 +163,102 @@ export default function RecallCenterPage() {
       });
     return () => {
       active = false;
+      traceRequest.current += 1;
     };
-  }, [canInvestigate, lotSearch, lotCursors, lotRefresh, user?.id]);
+  }, [
+    canInvestigate,
+    lotSearch,
+    lotCursors,
+    lotRefresh,
+    user?.id,
+    requestedBatch,
+    requestedQuantity,
+  ]);
 
   const calculateTrace = async () => {
-    setTraceResult(null);
-    if (!selectedLotId) return;
+    if (!selectedLot || traceBusy) return;
+    setForwardTrace(null);
+    setTraceAnswer(null);
+    setTraceCheckError(null);
     const quantity = traceQuantity ? Number(traceQuantity) : undefined;
-    if (quantity !== undefined && (!Number.isFinite(quantity) || quantity <= 0)) {
-      setError('Trace quantity must be a positive number.');
+    if (
+      quantity !== undefined &&
+      (!Number.isFinite(quantity) || quantity <= 0 || quantity > selectedLot.quantityKg)
+    ) {
+      setTraceCheckError({
+        message: `Enter an amount greater than 0 and up to ${Number(selectedLot.quantityKg).toLocaleString()} kg.`,
+      });
       return;
     }
     setTraceBusy(true);
-    setError('');
-    setTraceResult(null);
+    const actorId = user?.id;
+    const request = ++traceRequest.current;
     try {
-      setTraceResult(
+      const result =
         traceMode === 'trace-back'
-          ? await traceability.traceBack(selectedLotId, quantity)
-          : await traceability.traceForward(selectedLotId, quantity),
-      );
-    } catch (err: any) {
-      setError(err.message);
+          ? await traceability.traceBack(selectedLot.id, quantity)
+          : await traceability.traceForward(selectedLot.id, quantity);
+      if (request === traceRequest.current) setTraceAnswer({ actorId, result });
+    } catch (err: unknown) {
+      if (request !== traceRequest.current) return;
+      const detail = err instanceof Error ? err.message : undefined;
+      setTraceCheckError({
+        message:
+          'We could not finish this check. Keep any goods you are worried about on hold and tell your recall team.',
+        detail,
+      });
     } finally {
-      setTraceBusy(false);
+      if (request === traceRequest.current) setTraceBusy(false);
     }
+  };
+
+  const inspectBatchInputs = async (lot: MaterialLot) => {
+    if (traceBusy || traceResult?.direction !== 'trace-forward' || !selectedLot) return;
+    setForwardTrace({ batch: selectedLot, result: traceResult, quantity: traceQuantity });
+    setTraceMode('trace-back');
+    setTraceQuantity('');
+    setShowTraceQuantity(false);
+    setTraceCheckError(null);
+    setLots((current) => (current.some(({ id }) => id === lot.id) ? current : [lot, ...current]));
+    setSelectedLotId(lot.id);
+    setTraceBusy(true);
+    const actorId = user?.id;
+    const request = ++traceRequest.current;
+    try {
+      const result = await traceability.traceBack(lot.id);
+      if (request === traceRequest.current) setTraceAnswer({ actorId, result });
+    } catch (err: unknown) {
+      if (request !== traceRequest.current) return;
+      setTraceAnswer(null);
+      setTraceCheckError({
+        message:
+          'We could not finish this check. Keep any goods you are worried about on hold and tell your recall team.',
+        detail: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      if (request === traceRequest.current) setTraceBusy(false);
+    }
+  };
+
+  const returnToForwardTrace = () => {
+    if (!forwardTrace) return;
+    setLots((current) =>
+      current.some(({ id }) => id === forwardTrace.batch.id)
+        ? current
+        : [forwardTrace.batch, ...current],
+    );
+    setSelectedLotId(forwardTrace.batch.id);
+    setTraceMode('trace-forward');
+    setTraceQuantity(forwardTrace.quantity);
+    setShowTraceQuantity(Boolean(forwardTrace.quantity));
+    setTraceCheckError(null);
+    setTraceAnswer({ actorId: user?.id, result: forwardTrace.result });
+    setForwardTrace(null);
   };
 
   const reviewActivation = () => {
     const quantity = recallQuantity ? Number(recallQuantity) : undefined;
-    if (!referenceCode || !title || !reason || !instructions || !recallLotId) {
+    if (!referenceCode || !title || !reason || !instructions || (!recallLotId && !originPlotId)) {
       setError('Reference, title, reason, instructions and a suspect lot are required.');
       return;
     }
@@ -180,7 +282,8 @@ export default function RecallCenterPage() {
       instructions,
       severity,
       acknowledgementDeadlineHours: Number(deadlineHours),
-      lots: [{ lotId: recallLotId, quantityKg: quantity }],
+      originPlotId,
+      lots: originPlotId ? [] : [{ lotId: recallLotId, quantityKg: quantity }],
     });
   };
   const create = async () => {
@@ -218,366 +321,288 @@ export default function RecallCenterPage() {
         canManageRecalls ? (
           <button
             className="btn btn-sm btn-danger"
-            disabled={!lots.length}
+            disabled={traceBusy || (!lots.length && !originPlotId)}
             onClick={() => {
               setError('');
               setShowCreate(true);
             }}
           >
-            <Plus size={13} /> Activate recall
+            <Plus size={13} /> Start a recall
           </button>
-        ) : (
-          <span className="badge badge-blue">
-            {canInvestigate ? 'Investigation access' : 'Recall response access'}
-          </span>
-        )
+        ) : undefined
       }
     >
-      <div className="mb-5 rounded border border-yellow-500/20 bg-yellow-500/5 p-4 text-xs text-yellow-200">
-        <div className="flex items-start gap-3">
-          <AlertTriangle size={18} className="shrink-0 text-yellow-400" />
-          <div>
-            <strong className="block text-sm text-yellow-300">
-              Investigate first. Activate with confidence.
-            </strong>
-            <p className="mt-1 text-text-secondary">
-              Trace any lot backward to its sources or forward to every descendant and recipient.{' '}
-              {canManageRecalls
-                ? 'When the scope is verified, activate a notice that immediately updates affected product profiles and blocks offers, dispatch and custody transfers for affected material.'
-                : canInvestigate
-                  ? 'Your role has investigation access; an authorized recall manager controls public notices.'
-                  : 'Respond to notices affecting your organization; an authorized recall manager controls public notices.'}
-            </p>
-          </div>
-        </div>
-      </div>
-      <section className="mb-5 rounded border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <GitBranch size={16} className="text-brand-400" /> Lot genealogy calculator
-            </div>
-            <p className="mt-1 text-xs text-text-secondary">
-              Calculate exact declared mass flow backward to source lots or forward to every
-              descendant and recipient.
-            </p>
-          </div>
-          <span className="badge badge-blue">quantity-aware</span>
-        </div>
-        {traceError && (
-          <p className="mt-3 text-xs text-amber-300">
-            Genealogy records are unavailable: {traceError}. Recall responses remain available
-            below.
+      {canInvestigate && (
+        <section className="mb-6 rounded-2xl border border-border bg-surface p-4 sm:p-6">
+          <h2 className="text-xl font-semibold">Follow a batch</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            A batch is a group of goods with the same code.
           </p>
-        )}
-        {canInvestigate && (
-          <form
-            className="mt-4 flex flex-wrap gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (lotLoading || traceBusy) return;
-              setLotCursors([undefined]);
-              setLotSearch(lotSearchDraft.trim());
-            }}
-          >
-            <input
-              aria-label="Search trace lots"
-              className="form-input flex-1"
-              maxLength={80}
-              value={lotSearchDraft}
-              onChange={(event) => setLotSearchDraft(event.target.value)}
-              placeholder="Search lot code, material or exact lot ID"
-            />
-            <button type="submit" className="btn btn-secondary" disabled={lotLoading || traceBusy}>
-              Search lots
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={lotLoading || traceBusy || lotCursors.length === 1}
-              onClick={() => setLotCursors((current) => current.slice(0, -1))}
-            >
-              Previous lots
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={lotLoading || traceBusy || !lotNextCursor}
-              onClick={() => {
-                if (lotNextCursor) setLotCursors((current) => [...current, lotNextCursor]);
+          <fieldset className="mt-5" disabled={traceBusy}>
+            <legend className="mb-2 text-sm font-semibold">1. Pick a question</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    mode: 'trace-back',
+                    Icon: Sprout,
+                    title: 'Where did it come from?',
+                    hint: 'See what went into this batch.',
+                  },
+                  {
+                    mode: 'trace-forward',
+                    Icon: Truck,
+                    title: 'Where did it go?',
+                    hint: 'See what was made and who got it.',
+                  },
+                ] as const
+              ).map(({ mode, Icon, title, hint }) => (
+                <label
+                  key={mode}
+                  className={`flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border p-3 ${traceMode === mode ? 'border-brand-400 bg-brand-500/10' : 'border-border bg-surface-darker'}`}
+                >
+                  <input
+                    type="radio"
+                    name="batch-journey-question"
+                    className="accent-brand-400"
+                    checked={traceMode === mode}
+                    onChange={() => {
+                      setTraceMode(mode);
+                      setForwardTrace(null);
+                      setTraceAnswer(null);
+                      setTraceCheckError(null);
+                    }}
+                  />
+                  <Icon className="shrink-0 text-brand-400" size={23} aria-hidden="true" />
+                  <span>
+                    <span className="block font-semibold">{title}</span>
+                    <span className="block text-xs text-text-secondary">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <h3 className="mt-5 text-sm font-semibold">2. Pick a batch</h3>
+          {canInvestigate && (
+            <form
+              className="mt-4 flex flex-wrap gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (lotLoading || traceBusy) return;
+                setLotCursors([undefined]);
+                setLotSearch(lotSearchDraft.trim());
               }}
             >
-              Next lots
-            </button>
-            <span className="self-center text-xs text-text-secondary" role="status">
-              Page {lotCursors.length} · {lots.length} lots on this page
-            </span>
-          </form>
-        )}
-        {lotLoading ? (
-          <div className="loading">
-            <div className="spinner" />
-            Loading connected material records…
-          </div>
-        ) : !canInvestigate ? (
-          <p className="mt-4 text-xs text-text-secondary">
-            Your role can respond to affected recall notices below. Genealogy investigation requires
-            additional access.
-          </p>
-        ) : lots.length ? (
-          <>
-            <div className="mt-4 grid gap-3 md:grid-cols-[160px_1fr_180px_auto]">
-              <select
-                aria-label="Trace direction"
-                disabled={traceBusy}
-                className="form-select"
-                value={traceMode}
-                onChange={(event) => {
-                  setTraceMode(event.target.value as typeof traceMode);
-                  setTraceResult(null);
-                }}
-              >
-                <option value="trace-forward">Trace forward</option>
-                <option value="trace-back">Trace back</option>
-              </select>
-              <select
-                aria-label="Trace lot"
-                disabled={traceBusy}
-                className="form-select"
-                value={selectedLotId}
-                onChange={(event) => {
-                  setSelectedLotId(event.target.value);
-                  setTraceResult(null);
-                }}
-              >
-                <option value="">Select a lot…</option>
-                {lots.map((lot) => (
-                  <option key={lot.id} value={lot.id}>
-                    {lot.lotCode} · {lot.productName} · {Number(lot.quantityKg).toLocaleString()} kg
-                    {lot.sourceLabel ? ` · ${lot.sourceLabel}` : ''}
-                  </option>
-                ))}
-              </select>
               <input
-                aria-label="Trace quantity"
-                disabled={traceBusy}
-                className="form-input"
-                inputMode="decimal"
-                placeholder="Quantity (full lot)"
-                value={traceQuantity}
-                onChange={(event) => {
-                  setTraceQuantity(event.target.value);
-                  setTraceResult(null);
-                }}
+                aria-label="Search batches"
+                className="form-input min-w-36 flex-1"
+                maxLength={80}
+                value={lotSearchDraft}
+                onChange={(event) => setLotSearchDraft(event.target.value)}
+                placeholder="Search by name or batch code"
               />
               <button
-                className="btn btn-primary justify-center"
-                disabled={!selectedLotId || traceBusy}
-                onClick={calculateTrace}
+                type="submit"
+                className="btn btn-secondary"
+                disabled={lotLoading || traceBusy}
               >
-                {traceBusy ? 'Calculating…' : 'Calculate'}
+                Search batches
               </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={lotLoading || traceBusy || lotCursors.length === 1}
+                onClick={() => setLotCursors((current) => current.slice(0, -1))}
+              >
+                Previous batches
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={lotLoading || traceBusy || !lotNextCursor}
+                onClick={() => {
+                  if (lotNextCursor) setLotCursors((current) => [...current, lotNextCursor]);
+                }}
+              >
+                Next batches
+              </button>
+            </form>
+          )}
+          {lotLoading ? (
+            <div className="loading">
+              <div className="spinner" />
+              Finding batches…
             </div>
-            {selectedLot && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface-darker p-4 text-xs">
-                <span className="badge badge-green">Live workspace record</span>
-                <span>
-                  <strong>{selectedLot.lotCode}</strong> was created from{' '}
-                  {selectedLot.sourceMode === 'direct_inventory'
-                    ? 'conventional inventory'
-                    : selectedLot.batchId
-                      ? 'a recorded source batch'
-                      : 'a transformation event'}
-                  .
-                </span>
-                <span className="text-text-muted">
-                  {selectedLot.downstreamLotCount || 0} downstream lot links ·{' '}
-                  {selectedLot.distributionCount || 0} recorded deliveries
-                </span>
-              </div>
-            )}
-            {traceResult && (
-              <div className="mt-5 border-t border-border pt-4">
-                <div className="mb-3 flex flex-wrap gap-2 text-[10px]">
-                  <span
-                    className={`badge ${traceResult.exactness === 'declared' ? 'badge-green' : 'badge-amber'}`}
-                  >
-                    {traceResult.exactness} allocations
-                  </span>
-                  {traceResult.warnings.map((warning) => (
-                    <span key={warning} className="badge badge-amber">
-                      {warning}
-                    </span>
+          ) : lots.length ? (
+            <>
+              <div className="mt-3 rounded-xl border border-border bg-surface-darker p-3">
+                <label className="mb-2 block text-sm font-medium" htmlFor="journey-batch">
+                  Batch to check
+                </label>
+                <select
+                  id="journey-batch"
+                  disabled={traceBusy}
+                  className="form-select"
+                  value={selectedLotId}
+                  onChange={(event) => {
+                    setSelectedLotId(event.target.value);
+                    setForwardTrace(null);
+                    setTraceQuantity('');
+                    setTraceAnswer(null);
+                    setTraceCheckError(null);
+                  }}
+                >
+                  <option value="">Choose a batch</option>
+                  {lots.map((lot) => (
+                    <option key={lot.id} value={lot.id}>
+                      {lot.productName} · {lot.lotCode} · {Number(lot.quantityKg).toLocaleString()}{' '}
+                      kg
+                    </option>
                   ))}
+                </select>
+                {selectedLot?.sourceLabel && (
+                  <p className="mt-2 text-sm text-text-secondary">{selectedLot.sourceLabel}</p>
+                )}
+                {showTraceQuantity && (
+                  <label className="mt-3 block max-w-xs text-sm">
+                    How many kg do you want to check?
+                    <input
+                      disabled={traceBusy}
+                      className="form-input mt-1"
+                      inputMode="decimal"
+                      placeholder="Leave blank to check it all"
+                      value={traceQuantity}
+                      onChange={(event) => {
+                        setTraceQuantity(event.target.value);
+                        setTraceAnswer(null);
+                        setTraceCheckError(null);
+                      }}
+                    />
+                  </label>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    className="btn btn-primary justify-center"
+                    disabled={!selectedLot || traceBusy}
+                    onClick={calculateTrace}
+                    aria-controls="batch-journey-answer"
+                  >
+                    {traceBusy ? 'Checking…' : 'Show the journey'}{' '}
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!selectedLot || traceBusy}
+                    aria-expanded={showTraceQuantity}
+                    onClick={() => {
+                      setShowTraceQuantity(!showTraceQuantity);
+                      if (showTraceQuantity && traceQuantity) {
+                        setTraceQuantity('');
+                        setTraceAnswer(null);
+                      }
+                      setTraceCheckError(null);
+                    }}
+                  >
+                    {showTraceQuantity ? 'Check the whole batch' : 'Check part of this batch'}
+                  </button>
                 </div>
-                {traceResult.direction === 'trace-forward' ? (
+              </div>
+              {traceCheckError && (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-lg border border-yellow-500/30 p-3 text-sm text-yellow-200"
+                >
+                  {traceCheckError.message}
+                  {traceCheckError.detail && (
+                    <details className="mt-2">
+                      <summary>More about this problem</summary>
+                      {traceCheckError.detail}
+                    </details>
+                  )}
+                </div>
+              )}
+              <div id="batch-journey-answer" aria-busy={traceBusy}>
+                <span className="sr-only" role="status">
+                  {traceResult ? 'The batch journey is ready below.' : ''}
+                </span>
+                {traceResult && selectedLot && (
+                  <BatchJourney
+                    batch={selectedLot}
+                    result={traceResult}
+                    onInspectInputs={
+                      traceResult.direction === 'trace-forward' ? inspectBatchInputs : undefined
+                    }
+                    onReturnToForwardTrace={
+                      traceResult.direction === 'trace-back' && forwardTrace
+                        ? returnToForwardTrace
+                        : undefined
+                    }
+                  />
+                )}
+                {traceResult?.direction === 'trace-forward' &&
+                  selectedLot &&
+                  canManageRecalls &&
+                  !originPlotId && (
+                    <button
+                      type="button"
+                      className="btn btn-danger mt-4"
+                      onClick={() => {
+                        setError('');
+                        setRecallLotId(selectedLot.id);
+                        setRecallQuantity(traceQuantity);
+                        setShowCreate(true);
+                      }}
+                    >
+                      Review a recall for this batch
+                    </button>
+                  )}
+              </div>
+            </>
+          ) : traceError ? (
+            <p role="alert" className="mt-4 text-xs text-amber-300">
+              We could not load the batches. Try Search batches again.
+            </p>
+          ) : lotCursors.length > 1 && !lotSearch ? (
+            <p className="mt-4 text-xs text-text-secondary">
+              There are no more batches here. Go back or search again.
+            </p>
+          ) : lotSearch ? (
+            <p className="mt-4 text-xs text-text-secondary">
+              No batches match your search. Try another name or code.
+            </p>
+          ) : (
+            <div className="mt-5 rounded-2xl border border-dashed border-border p-8 text-center">
+              <GitBranch size={28} className="mx-auto text-text-muted" />
+              <h3 className="mt-4 text-base font-semibold">No batches to check yet</h3>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-5 text-text-muted">
+                Add stock or receive goods through a trade to see a batch here.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {canDo('listing.create') ? (
                   <>
-                    <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-                      {[
-                        ['Impacted lots', traceResult.totals.impactedLotCount],
-                        [
-                          'Terminal recall',
-                          `${traceResult.totals.leafRecallQuantityKg.toLocaleString()} kg`,
-                        ],
-                        [
-                          'Already distributed',
-                          `${traceResult.totals.distributedRecallQuantityKg.toLocaleString()} kg`,
-                        ],
-                        ['Recipients', traceResult.totals.recipientCount],
-                      ].map(([label, value]) => (
-                        <div key={label} className="rounded-sm bg-surface-darker p-3">
-                          <div className="text-[10px] uppercase tracking-wide text-text-muted">
-                            {label}
-                          </div>
-                          <div className="mt-1 text-sm font-semibold">{value}</div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Impacted lot</th>
-                            <th>Type</th>
-                            <th>Suspect-equivalent</th>
-                            <th>Recall quantity</th>
-                            <th>Depth</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {traceResult.impactedLots.map((lot) => (
-                            <tr key={lot.id}>
-                              <td>
-                                <div className="font-mono text-xs">{lot.lotCode}</div>
-                                <div className="text-[10px] text-text-muted">{lot.productName}</div>
-                              </td>
-                              <td>{lot.lotType}</td>
-                              <td>
-                                {Number(lot.sourceEquivalentKg).toLocaleString()} kg{' '}
-                                <span className="text-text-muted">
-                                  ({lot.sourceEquivalentPercent}%)
-                                </span>
-                              </td>
-                              <td className="font-semibold text-yellow-300">
-                                {Number(lot.recallQuantityKg).toLocaleString()} kg
-                              </td>
-                              <td>{lot.relationshipDepth}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    {traceResult.recipients.length > 0 && (
-                      <div className="mt-4">
-                        <div className="form-label">Trace-forward recipients</div>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          {traceResult.recipients.map((recipient) => (
-                            <div
-                              key={recipient.organizationId}
-                              className="rounded-sm border border-border p-3 text-xs"
-                            >
-                              <strong>{recipient.name}</strong>
-                              <div className="mt-1 text-text-muted">
-                                {recipient.recallQuantityKg.toLocaleString()} kg across{' '}
-                                {recipient.distributionCount} distribution
-                                {recipient.distributionCount === 1 ? '' : 's'}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                    <button className="btn btn-primary" onClick={() => navigate('/farms')}>
+                      <Sprout size={14} />
+                      Organic / origin-verified
+                    </button>
+                    <button className="btn" onClick={() => navigate('/inventory/new')}>
+                      <PackagePlus size={14} />
+                      Conventional inventory
+                    </button>
                   </>
                 ) : (
-                  <>
-                    <div className="mb-3 text-xs text-text-secondary">
-                      To produce <strong>{traceResult.queryQuantityKg.toLocaleString()} kg</strong>{' '}
-                      of {traceResult.targetLot.lotCode}, these source quantities are required:
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Source lot</th>
-                            <th>Product</th>
-                            <th>Required quantity</th>
-                            <th>Share of source lot</th>
-                            <th>Confidence</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {traceResult.sourceLots.map((lot) => (
-                            <tr key={lot.id}>
-                              <td className="font-mono text-xs">{lot.lotCode}</td>
-                              <td>{lot.productName}</td>
-                              <td className="font-semibold">
-                                {Number(lot.quantityRequiredKg).toLocaleString()} kg
-                              </td>
-                              <td>{lot.percentOfLot}%</td>
-                              <td>{lot.allocationConfidence}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => navigate(canDo('offer.create') ? '/source/new' : '/home')}
+                  >
+                    Continue to workspace <ArrowRight size={14} />
+                  </button>
                 )}
-                <details className="mt-4 text-[10px] text-text-muted">
-                  <summary className="cursor-pointer">Recorded allocation assumptions</summary>
-                  <ul className="mt-2 list-disc space-y-1 pl-5">
-                    {traceResult.assumptions.map((assumption) => (
-                      <li key={assumption}>{assumption}</li>
-                    ))}
-                  </ul>
-                </details>
               </div>
-            )}
-          </>
-        ) : traceError ? (
-          <p role="alert" className="mt-4 text-xs text-amber-300">
-            Lot search failed. Retry Search lots; no empty-workspace conclusion is available.
-          </p>
-        ) : lotCursors.length > 1 && !lotSearch ? (
-          <p className="mt-4 text-xs text-text-secondary">
-            No lots remain on this page. Choose Previous lots or search again.
-          </p>
-        ) : lotSearch ? (
-          <p className="mt-4 text-xs text-text-secondary">
-            No permitted lots match this search. Change the search to try again.
-          </p>
-        ) : (
-          <div className="mt-5 rounded-2xl border border-dashed border-border p-8 text-center">
-            <GitBranch size={28} className="mx-auto text-text-muted" />
-            <h3 className="mt-4 text-base font-semibold">No traceable material records yet</h3>
-            <p className="mx-auto mt-2 max-w-xl text-xs leading-5 text-text-muted">
-              Trace & Recall starts from inventory created by your organization or received through
-              a completed trade. Create material first; BetterTrade will generate its source lot
-              automatically.
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {canDo('listing.create') ? (
-                <>
-                  <button className="btn btn-primary" onClick={() => navigate('/farms')}>
-                    <Sprout size={14} />
-                    Organic / origin-verified
-                  </button>
-                  <button className="btn" onClick={() => navigate('/inventory/new')}>
-                    <PackagePlus size={14} />
-                    Conventional inventory
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => navigate(canDo('offer.create') ? '/source/new' : '/home')}
-                >
-                  Continue to workspace <ArrowRight size={14} />
-                </button>
-              )}
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
       {error && !showCreate && (
         <div
           role="alert"
@@ -589,14 +614,14 @@ export default function RecallCenterPage() {
       <RecallRegister key={recallVersion} />
 
       {showCreate && (
-        <WorkspaceDialog label="Activate recall" onClose={closeCreate}>
+        <WorkspaceDialog label="Start a recall" onClose={closeCreate}>
           <div className="modal">
             <div className="mb-5 flex items-start justify-between">
               <div>
-                <div className="modal-title">Activate recall</div>
+                <div className="modal-title">Start a recall</div>
                 <p className="modal-sub mb-0">
-                  This change updates public product pages and puts affected material on hold.
-                  Existing trades remain recorded; unsafe movement is blocked.
+                  You can review before sending a public notice. Sending it puts affected goods on
+                  hold and updates their public pages.
                 </p>
               </div>
               <button
@@ -611,30 +636,38 @@ export default function RecallCenterPage() {
             <div className="space-y-3">
               <input
                 className="form-input"
+                aria-label="Reference code"
+                aria-required="true"
                 placeholder="Reference code *"
                 value={referenceCode}
                 onChange={(event) => setReferenceCode(event.target.value)}
               />
               <input
                 className="form-input"
+                aria-label="Public notice title"
+                aria-required="true"
                 placeholder="Public notice title *"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
               />
               <textarea
                 className="form-input min-h-20"
+                aria-label="Reason"
+                aria-required="true"
                 placeholder="Reason *"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
               />
               <textarea
                 className="form-input min-h-24"
+                aria-label="Consumer/operator instructions"
+                aria-required="true"
                 placeholder="Consumer/operator instructions *"
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
               />
               <label>
-                Acknowledgement deadline (hours after activation)
+                How many hours do people have to reply?
                 <input
                   type="number"
                   min="1"
@@ -646,12 +679,12 @@ export default function RecallCenterPage() {
                   className="form-input"
                 />
                 <span className="text-xs">
-                  Default 24 hours; choose urgency for this recall. Overdue notices require contact
-                  or escalation and never release safety holds.
+                  If someone misses the deadline, follow up. Their goods stay on hold.
                 </span>
               </label>
               <select
                 className="form-select"
+                aria-label="Recall severity"
                 value={severity}
                 onChange={(event) => setSeverity(event.target.value as typeof severity)}
               >
@@ -659,36 +692,52 @@ export default function RecallCenterPage() {
                 <option value="warning">Warning</option>
                 <option value="critical">Critical</option>
               </select>
-              <div>
-                <div className="form-label">Suspect lot *</div>
-                <select
-                  className="form-select"
-                  value={recallLotId}
-                  onChange={(event) => setRecallLotId(event.target.value)}
-                >
-                  <option value="">Select a lot…</option>
-                  {lots.map((lot) => (
-                    <option key={lot.id} value={lot.id}>
-                      {lot.lotCode} · {lot.productName} · {Number(lot.quantityKg).toLocaleString()}{' '}
-                      kg
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <div className="form-label">Suspect quantity (kg)</div>
-                <input
-                  className="form-input"
-                  inputMode="decimal"
-                  placeholder="Leave blank for the full lot"
-                  value={recallQuantity}
-                  onChange={(event) => setRecallQuantity(event.target.value)}
-                />
-                <p className="mt-1 text-[10px] text-text-muted">
-                  The server recalculates every descendant. Any commingled descendant is recalled in
-                  full while suspect-equivalent mass remains separately recorded.
+              {originPlotId ? (
+                <p>
+                  Suspect plot {originPlotId}. We will check goods from this plot and anything made
+                  from them.
                 </p>
-              </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="form-label" htmlFor="recall-suspect-lot">
+                      Batch with a possible problem *
+                    </label>
+                    <select
+                      id="recall-suspect-lot"
+                      aria-required="true"
+                      className="form-select"
+                      value={recallLotId}
+                      onChange={(event) => setRecallLotId(event.target.value)}
+                    >
+                      <option value="">Choose a batch</option>
+                      {lots.map((lot) => (
+                        <option key={lot.id} value={lot.id}>
+                          {lot.lotCode} · {lot.productName} ·{' '}
+                          {Number(lot.quantityKg).toLocaleString()} kg
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label" htmlFor="recall-suspect-quantity">
+                      How much may be affected (kg)
+                    </label>
+                    <input
+                      id="recall-suspect-quantity"
+                      className="form-input"
+                      inputMode="decimal"
+                      placeholder="Leave blank for the full lot"
+                      value={recallQuantity}
+                      onChange={(event) => setRecallQuantity(event.target.value)}
+                    />
+                    <p className="mt-1 text-[10px] text-text-muted">
+                      If affected goods were mixed into another batch, the whole mixed batch may
+                      need to be held.
+                    </p>
+                  </div>
+                </>
+              )}
               {error && (
                 <div className="rounded-sm border border-red-500/30 bg-red-900/10 px-3 py-2 text-xs text-red-400">
                   {error}
@@ -703,7 +752,7 @@ export default function RecallCenterPage() {
                   onClick={reviewActivation}
                   disabled={busy}
                 >
-                  {busy ? 'Activating…' : 'Activate recall'}
+                  {busy ? 'Reviewing…' : 'Review recall'}
                 </button>
               </div>
             </div>
@@ -715,7 +764,7 @@ export default function RecallCenterPage() {
         title="Review recall activation"
         message={
           activationReview
-            ? `Activate ${activationReview.referenceCode}: ${activationReview.title}. Suspect lot ${activationReview.lots[0].lotId}, ${activationReview.lots[0].quantityKg === undefined ? 'full lot' : `${activationReview.lots[0].quantityKg} kg`}; severity ${activationReview.severity}; acknowledgement deadline ${activationReview.acknowledgementDeadlineHours} hours after activation. Reason: ${activationReview.reason}. Instructions: ${activationReview.instructions}. Activation publishes the notice, holds affected material and descendants, withdraws affected supply and queues eligible contact notices. The server recalculates affected scope; resolution requires verified recovery.`
+            ? `Activate ${activationReview.referenceCode}: ${activationReview.title}. Batch or plot to check: ${activationReview.originPlotId ? `plot ${activationReview.originPlotId}` : (lots.find((lot) => lot.id === activationReview.lots[0]?.lotId)?.lotCode ?? activationReview.lots[0]?.lotId)}; severity ${activationReview.severity}; Ask people to reply within ${activationReview.acknowledgementDeadlineHours} hours. Reason: ${activationReview.reason}. Instructions: ${activationReview.instructions}. Confirming publishes the notice, puts affected goods on hold, removes them from sale and sends notices where contact is available. BetterTrade checks the affected goods again before publishing.`
             : ''
         }
         confirmLabel="Confirm recall activation"

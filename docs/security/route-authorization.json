@@ -352,6 +352,14 @@
         "api/test/integration/feeRefunds.integration.test.ts"
       ],
       "remaining": "Native and browser acceptance must pass on the release candidate; bank execution and goods refunds are outside this workflow."
+    },
+    "api/src/modules/production/routes.ts": {
+      "scope": "Shipment production accepts available stock owned and held by the supplier. Entry requires batch creation, with holding creation also required for production writes. Recalled and reserved stock is excluded from consumption.",
+      "evidence": [
+        "api/src/modules/production/workflow.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Role, foreign-resource and reservation scenarios are covered by the production integration test; deployment acceptance remains under QLT-002/SEC-006."
     }
   },
   "routes": [
@@ -2156,6 +2164,63 @@
     },
     {
       "method": "GET",
+      "path": "/production/finished/:id",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/production/inputs",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/production/specifications",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
       "path": "/provenance/batches/:batchId",
       "source": "api/src/routes/provenance.ts",
       "guards": [
@@ -2367,6 +2432,44 @@
       ],
       "entryControls": [],
       "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments/:id/origin-evidence",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.read"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.getOriginEvidence",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments/:id/origin-impact",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.read"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.getPlotImpact",
       "authentication": "session"
     },
     {
@@ -3177,6 +3280,31 @@
       ],
       "entryControls": [],
       "handler": "batchController.pushToMarketplace",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/batches/:id/weight-corrections",
+      "source": "api/src/routes/batches.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "holding.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "batchController.correctHarvestWeight",
       "authentication": "session"
     },
     {
@@ -4352,6 +4480,100 @@
     },
     {
       "method": "POST",
+      "path": "/production/events",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "holding.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/finished/:id/release",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "listing.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/specifications",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/production/supplier-intakes",
+      "source": "api/src/modules/production/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "batch.create"
+          ]
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "holding.create"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "inline",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
       "path": "/public/products/:slug/scans",
       "source": "api/src/routes/publicProducts.ts",
       "guards": [],
@@ -4444,6 +4666,44 @@
       ],
       "entryControls": [],
       "handler": "shipmentController.recordMilestone",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/origin-evidence",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.update"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.submitOriginEvidence",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/origin-evidence/review",
+      "source": "api/src/routes/shipments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "shipment.update"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "originEvidence.reviewOriginEvidence",
       "authentication": "session"
     },
     {

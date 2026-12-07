@@ -3,7 +3,7 @@ import ExternalNegotiationNotice from '../components/trading/ExternalNegotiation
 import QuantityCoverage from '../components/trading/QuantityCoverage';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/errors';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -282,7 +282,10 @@ export default function ListingDetailPage() {
   const sourceLocation = directInventory
     ? [listing.source_region, listing.source_country].filter(Boolean).join(' · ') ||
       'Source location not recorded'
-    : [batch?.region || listing.farm_region, batch?.country || listing.source_country]
+    : [
+        batch?.region || listing.farm_region,
+        batch?.country || listing.farm_country || listing.source_country,
+      ]
         .filter(Boolean)
         .join(' · ') || 'Source location not recorded';
   const checks = pack?.policyCheckResults || [];
@@ -397,6 +400,14 @@ export default function ListingDetailPage() {
                 <span className="badge badge-blue">Recorded inventory</span>
               </div>
             </div>
+            {listing.published_origin_slug && (
+              <Link
+                className="btn mb-3"
+                to={`/p/${encodeURIComponent(listing.published_origin_slug)}`}
+              >
+                View supplier-published origin journey
+              </Link>
+            )}
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <Proof
                 icon={Sprout}

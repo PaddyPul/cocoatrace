@@ -1,3 +1,4 @@
+import ShipmentOriginEvidence from '../components/originEvidence/ShipmentOriginEvidence';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -279,6 +280,12 @@ export default function DealRoomPage() {
         }}
       />
 
+      {deal.shipment_id && (
+        <div className="mt-5">
+          <ShipmentOriginEvidence key={deal.shipment_id} shipmentId={deal.shipment_id} />
+        </div>
+      )}
+
       <div className="mt-5">
         <WorkspaceTabs
           label="Deal workspace"
@@ -467,6 +474,9 @@ export default function DealRoomPage() {
             >
               Open transport workspace
             </button>
+            <a className="btn" href="#shipment-origin-evidence">
+              Shipment origin evidence
+            </a>
           </WorkspacePanel>
           <WorkspacePanel active={activeTab} id="fees">
             <FeeStatement contractStatus={deal.status} contractId={deal.id} />

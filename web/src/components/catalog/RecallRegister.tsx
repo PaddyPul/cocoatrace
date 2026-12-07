@@ -70,53 +70,76 @@ export default function RecallRegister() {
         {current ? current.active_count.toLocaleString() : '—'} active
       </h2>
       <p className="mt-2 text-xs text-text-muted">
-        Totals cover notices you can access. A resolved notice does not automatically release safety
-        holds or returned material.
+        Goods can stay on hold after a notice closes. Follow the instructions on the notice.
       </p>
-      <div className="my-4 flex flex-wrap gap-3">
-        <input
-          aria-label="Search recall notices"
-          maxLength={80}
-          className="form-input"
-          value={search}
-          onChange={(e) => {
-            const value = e.target.value;
-            discard(() => setSearch(value));
-          }}
-        />
-        <select
-          aria-label="Recall status"
-          className="form-select"
-          value={status}
-          onChange={(e) => {
-            const value = e.target.value;
-            discard(() => setStatus(value));
-          }}
-        >
-          {['all', 'draft', 'active', 'resolved'].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Recall severity"
-          className="form-select"
-          value={severity}
-          onChange={(e) => {
-            const value = e.target.value;
-            discard(() => setSeverity(value));
-          }}
-        >
-          {['all', 'advisory', 'warning', 'critical'].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <button className="btn" disabled={page.loading} onClick={refresh}>
-          Retry recall notices
-        </button>
+      <div className="my-4 grid items-end gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
+        <label className="block text-sm">
+          <span className="mb-1 block">Search notices</span>
+          <input
+            aria-label="Search recall notices"
+            maxLength={80}
+            className="form-input"
+            value={search}
+            onChange={(e) => {
+              const value = e.target.value;
+              discard(() => setSearch(value));
+            }}
+            placeholder="Search by name or code"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block">Status</span>
+          <select
+            aria-label="Recall status"
+            className="form-select"
+            value={status}
+            onChange={(e) => {
+              const value = e.target.value;
+              discard(() => setStatus(value));
+            }}
+          >
+            {['all', 'draft', 'active', 'resolved'].map((value) => (
+              <option key={value} value={value}>
+                {value === 'all'
+                  ? 'Any status'
+                  : value === 'resolved'
+                    ? 'Closed'
+                    : value === 'active'
+                      ? 'Active'
+                      : 'Draft'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block">Urgency</span>
+          <select
+            aria-label="Recall severity"
+            className="form-select"
+            value={severity}
+            onChange={(e) => {
+              const value = e.target.value;
+              discard(() => setSeverity(value));
+            }}
+          >
+            {['all', 'advisory', 'warning', 'critical'].map((value) => (
+              <option key={value} value={value}>
+                {value === 'all'
+                  ? 'Any urgency'
+                  : value === 'critical'
+                    ? 'Urgent'
+                    : value === 'warning'
+                      ? 'Warning'
+                      : 'Advisory'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(page.error || totalError) && (
+          <button className="btn" disabled={page.loading} onClick={refresh}>
+            Retry recall notices
+          </button>
+        )}
       </div>
       {page.error && <p role="alert">Recall notices unavailable. {page.error}</p>}
       {totalError && <p role="alert">{totalError}</p>}
@@ -164,10 +187,10 @@ export default function RecallRegister() {
               </div>
               <p className="mt-3 text-xs text-text-secondary">
                 {recall.status === 'active'
-                  ? 'Affected material is on hold. Follow the instructions above; new offers, dispatch and custody transfers are blocked.'
+                  ? 'Affected goods are on hold. Follow the instructions above. These goods cannot be sold, sent or transferred.'
                   : recall.status === 'resolved'
-                    ? 'This notice is resolved. Withdrawn listings remain unpublished. Review recorded recovery and remaining safety holds before republishing eligible material; returned or destroyed stock stays blocked.'
-                    : 'Draft notice. This status does not establish safety clearance. Follow manager instructions and review any recorded holds.'}
+                    ? 'This notice is resolved. Check any holds before offering goods for sale again. Returned or destroyed goods stay blocked.'
+                    : 'This notice is a draft. Follow your recall team’s instructions and check if any goods are on hold.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-4 text-[10px] text-text-muted">
                 <span>

@@ -1,3 +1,6 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
+import { assertOriginLotsNotRecalled, recordOriginDispatch } from '../originEvidence/lineage';
+import { originEvidenceAllowsDispatch } from '../originEvidence/workflow';
 import { assertFeeDispatch } from '../feeEnforcement/service';
 import { privateShipmentDetail } from '../transport/privateShipmentDetail';
 import { legacyShipments } from '../catalog/shipments';
@@ -124,8 +127,22 @@ export async function recordMilestone(
     // Arrival, customs and receipt records stay available for containment and recovery.
     const crosses = crossesDispatchBoundary(s.current_milestone, milestone);
     if (crosses) {
+      if (!(await originEvidenceAllowsDispatch(client, id, s.seller_organization_id))) {
+        await client.query('ROLLBACK');
+        return {
+          status: 409,
+          body: {
+            error: 'The buyer must accept the current shipment origin evidence before dispatch.',
+            code: 'ORIGIN_EVIDENCE_HOLD',
+          },
+        };
+      }
+      await assertOriginLotsNotRecalled(client, id);
       const holding = await repository.findHolding(client, [s.holding_id]);
-      if (holding.rows[0]) await assertBatchNotRecalled(client, holding.rows[0].batch_id);
+      if (holding.rows[0]) {
+        await assertBatchNotRecalled(client, holding.rows[0].batch_id);
+        await assertFinishedBatchReleased(client, holding.rows[0].batch_id);
+      }
     }
     let exception = false;
     let exceptionReason: string | null = null;
@@ -197,6 +214,15 @@ export async function recordMilestone(
       location || null,
       notes || null,
     ]);
+    if (crosses && (await recordOriginDispatch(client, id, s.buyer_organization_id))) {
+      await repository.recordDistribution(client, [
+        id,
+        s.buyer_organization_id,
+        s.contract_quantity_kg,
+        `SHIP-${id}`,
+        s.holding_id,
+      ]);
+    }
     if (next >= MILESTONE_ORDER.indexOf('loaded'))
       await repository.markInTransit(client, [
         exception || s.dispatch_exception ? 'payment_risk_exception' : 'in_transit',

@@ -398,6 +398,19 @@
       "remaining": "ARC-013: confirm mutation/audit boundary, external-effect requirement, denial and rollback regression for this exact action."
     },
     {
+      "key": "POST /batches/:id/weight-corrections",
+      "source": "api/src/routes/batches.ts",
+      "handler": "batchController.correctHarvestWeight",
+      "status": "covered",
+      "boundary": "Owned unused source batch, holding and lot quantities are updated with the correction audit in one transaction.",
+      "eventPolicy": "Internal audit only. No external delivery is performed.",
+      "evidence": [
+        "api/src/modules/batchWorkflow/useCases.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Add a dedicated injected-audit-failure case when expanding correction coverage."
+    },
+    {
       "key": "POST /certificates",
       "source": "api/src/routes/certificates.ts",
       "handler": "certController.issueCertificate",
@@ -1407,6 +1420,90 @@
         "api/test/integration/timedEvidenceRecall.integration.test.ts"
       ],
       "remaining": "Real hosted key/clock/HTTPS review is separate. Legacy canonical authenticated read remains live-authorized."
+    },
+    {
+      "key": "POST /production/events",
+      "source": "api/src/modules/production/routes.ts",
+      "handler": "inline",
+      "status": "covered",
+      "boundary": "Production reservation, genealogy and production event audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/modules/production/routes.ts",
+        "api/src/modules/production/finishedProducts.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
+    },
+    {
+      "key": "POST /production/finished/:id/release",
+      "source": "api/src/modules/production/routes.ts",
+      "handler": "inline",
+      "status": "covered",
+      "boundary": "Finished batch release and production label audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/modules/production/routes.ts",
+        "api/src/modules/production/finishedProducts.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
+    },
+    {
+      "key": "POST /production/specifications",
+      "source": "api/src/modules/production/routes.ts",
+      "handler": "inline",
+      "status": "covered",
+      "boundary": "Recipe version creation and production specification audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/modules/production/routes.ts",
+        "api/src/modules/production/finishedProducts.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
+    },
+    {
+      "key": "POST /production/supplier-intakes",
+      "source": "api/src/modules/production/routes.ts",
+      "handler": "inline",
+      "status": "covered",
+      "boundary": "Supplier receipt, holding and intake audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/modules/production/routes.ts",
+        "api/src/modules/production/finishedProducts.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
+    },
+    {
+      "key": "POST /shipments/:id/origin-evidence",
+      "source": "api/src/routes/shipments.ts",
+      "handler": "originEvidence.submitOriginEvidence",
+      "status": "covered",
+      "boundary": "Shipment-scoped evidence revision and submission audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/routes/shipments.ts",
+        "api/src/modules/originEvidence/workflow.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
+    },
+    {
+      "key": "POST /shipments/:id/origin-evidence/review",
+      "source": "api/src/routes/shipments.ts",
+      "handler": "originEvidence.reviewOriginEvidence",
+      "status": "covered",
+      "boundary": "Shipment-scoped latest revision decision and review audit commit together.",
+      "eventPolicy": "Internal audit trail.",
+      "evidence": [
+        "api/src/routes/shipments.ts",
+        "api/src/modules/originEvidence/workflow.ts",
+        "api/test/integration/productionOrigin.integration.test.ts"
+      ],
+      "remaining": "Expand injected audit failure coverage for this action."
     }
   ],
   "background": [

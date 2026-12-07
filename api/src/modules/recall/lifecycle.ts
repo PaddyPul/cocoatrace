@@ -9,6 +9,9 @@ import { lockRecallBoundary } from './safety';
 import {
   configureActivationTimeout,
   loadActivationSourceLots,
+  loadOriginPlotRecallLots,
+  loadOriginAffectedBatches,
+  recordOriginPlotRecall,
   persistRecallActivation,
   type RecallInput,
 } from './activationRepository';
@@ -27,6 +30,15 @@ export async function activateRecall(actor: TradeActor, canManageAll: boolean, i
     const sourceLots = await loadActivationSourceLots(client, input.batchIds);
     checkTraceSize(sourceLots.length, TRACE_LIMITS.seeds, 'SEEDS_LIMIT');
     const seeds = [...input.lots];
+    if (input.originPlotId) {
+      const rows = await loadOriginPlotRecallLots(client, actor.organizationId, input.originPlotId);
+      if (!rows.length) throw new ValidationError('No recorded intakes were found for this plot.');
+      for (const row of rows) {
+        const index = seeds.findIndex((seed) => seed.lotId === row.lotId);
+        if (index >= 0) seeds[index] = row;
+        else seeds.push(row);
+      }
+    }
     for (const batchId of input.batchIds) {
       const sourceLot = sourceLots.find((lot) => lot.batch_id === batchId);
       if (!sourceLot)
@@ -35,6 +47,7 @@ export async function activateRecall(actor: TradeActor, canManageAll: boolean, i
         );
       if (!seeds.some((seed) => seed.lotId === sourceLot.id)) seeds.push({ lotId: sourceLot.id });
     }
+    checkTraceSize(seeds.length, TRACE_LIMITS.seeds, 'SEEDS_LIMIT');
     if (!canManageAll) {
       const accessible = await accessibleTraceLotIds(
         actor.organizationId,
@@ -54,9 +67,15 @@ export async function activateRecall(actor: TradeActor, canManageAll: boolean, i
     budget.step();
     const impact = calculateTraceForward(graph, seeds);
     budget.step();
+    const affectedLotIds = impact.impactedLots.map((lot) => lot.id);
+    const originBatchIds = await loadOriginAffectedBatches(client, affectedLotIds);
     const affectedBatchIds = [
-      ...new Set(impact.impactedLots.map((lot) => lot.batchId).filter(Boolean)),
+      ...new Set([
+        ...impact.impactedLots.map((lot) => lot.batchId).filter(Boolean),
+        ...originBatchIds,
+      ]),
     ] as string[];
+    checkTraceSize(affectedBatchIds.length, TRACE_LIMITS.lots, 'LOTS_LIMIT');
     const { recall, withdrawnListingIds } = await persistRecallActivation(
       client,
       actor,
@@ -65,6 +84,8 @@ export async function activateRecall(actor: TradeActor, canManageAll: boolean, i
       affectedBatchIds,
       budget,
     );
+    if (input.originPlotId)
+      await recordOriginPlotRecall(client, recall.id, actor.organizationId, input.originPlotId);
     await registerRecallParticipants(client, recall.id);
     budget.step();
     await recordTradeAudit(client, actor, 'recall.activate', 'recall_notice', recall.id, {
@@ -73,6 +94,7 @@ export async function activateRecall(actor: TradeActor, canManageAll: boolean, i
       affectedBatchIds,
       affectedLotIds: impact.impactedLots.map((lot) => lot.id),
       withdrawnListingIds,
+      originPlotId: input.originPlotId ?? null,
       holdScope: 'entire affected batch; quantities and commitments unchanged',
     });
     budget.step();

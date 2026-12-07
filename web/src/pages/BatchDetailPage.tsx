@@ -1,5 +1,7 @@
+import { FinishedRelease } from '../components/production/FinishedProducts';
 import { incoterms } from '../domains/marketplace/incoterms';
 import { ApiError } from '../api/errors';
+import { api } from '../api/http';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import BatchEvidence from '../components/catalog/BatchEvidence';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
@@ -25,6 +27,8 @@ export default function BatchDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [readVersion, setReadVersion] = useState(0);
+  const [weightError, setWeightError] = useState('');
+  const [weightBusy, setWeightBusy] = useState(false);
   const [profileVersion, setProfileVersion] = useState(0);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -308,6 +312,11 @@ export default function BatchDetailPage() {
           Add supporting evidence
         </button>
       )}
+      {id && canDo('batch.create') && (
+        <div className="mb-4">
+          <FinishedRelease key={id} batchId={id} canRelease={canDo('listing.create')} />
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-5">
           <div className="bg-surface border border-border rounded overflow-hidden">
@@ -323,13 +332,18 @@ export default function BatchDetailPage() {
                 Batch {batch.id.slice(0, 8)}…
               </h1>
               <p className="text-sm text-text-muted">
-                {batch.farm_name || 'Unknown farm'} · {batch.crop}
+                {batch.farm_name || batch.source_name || 'Source unavailable'} · {batch.crop}
                 {batch.region ? ` · ${batch.region}` : ''}
               </p>
+              {batch.farm_id && (
+                <p className="mt-2 text-sm">
+                  Field plot · {batch.plot_codes?.join(', ') || 'Missing'}
+                </p>
+              )}
               <div className="grid grid-cols-4 gap-4 mt-4 pt-4 border-t border-border text-xs">
                 <div>
                   <div className="text-[10px] text-text-muted uppercase tracking-wider mb-1">
-                    Harvest Date
+                    {batch.farm_id ? 'Harvest date' : 'Recorded date'}
                   </div>
                   <div className="font-medium">{fmtDate(batch.harvest_date)}</div>
                 </div>
@@ -358,6 +372,70 @@ export default function BatchDetailPage() {
               </div>
             </div>
           </div>
+
+          {batch.farm_id &&
+            batch.current_holder_id === user?.organizationId &&
+            canDo('batch.create') &&
+            canDo('holding.create') && (
+              <details className="rounded border border-border p-4">
+                <summary>Correct harvest weight</summary>
+                <p className="my-2 text-sm">
+                  Current recorded harvest weight · {Number(batch.quantity_kg)} kg
+                </p>
+                <form
+                  className="space-y-2"
+                  key={`${batch.id}:${batch.quantity_kg}`}
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const data = new FormData(event.currentTarget);
+                    setWeightBusy(true);
+                    setWeightError('');
+                    try {
+                      const result = await api<{ quantityKg: number }>(
+                        'POST',
+                        `/batches/${batch.id}/weight-corrections`,
+                        {
+                          quantityKg: Number(data.get('quantityKg')),
+                          expectedQuantityKg: Number(batch.quantity_kg),
+                          reason: String(data.get('reason')),
+                        },
+                      );
+                      setBatch((current) =>
+                        current?.id === batch.id
+                          ? { ...current, quantity_kg: result.quantityKg }
+                          : current,
+                      );
+                      toast('success', 'Harvest weight corrected.');
+                    } catch (reason) {
+                      setWeightError(
+                        reason instanceof Error
+                          ? reason.message
+                          : 'Unable to correct harvest weight.',
+                      );
+                    } finally {
+                      setWeightBusy(false);
+                    }
+                  }}
+                >
+                  <label className="block">
+                    Corrected weight (kg)
+                    <input className="form-input" name="quantityKg" inputMode="decimal" required />
+                  </label>
+                  <label className="block">
+                    Reason for correction
+                    <input className="form-input" name="reason" maxLength={500} required />
+                  </label>
+                  <p className="text-sm">
+                    Only unused harvest stock can be corrected here. The correction is recorded in
+                    the audit history.
+                  </p>
+                  {weightError && <p role="alert">{weightError}</p>}
+                  <button type="submit" className="btn btn-primary" disabled={weightBusy}>
+                    Save weight correction
+                  </button>
+                </form>
+              </details>
+            )}
 
           {batch.att_hash && (
             <div className="bg-surface border border-border rounded p-5">

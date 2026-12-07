@@ -224,6 +224,18 @@
     {
       "path": "api/src/migrations/054_automatic_document_presentation.ts",
       "sha256": "c45a2de8b9d4e5d30136b0ea8faaa21a7e80c59dd9ae655e67f4ea66693ef9e7"
+    },
+    {
+      "path": "api/src/migrations/055_shipment_origin_evidence.ts",
+      "sha256": "dc967c8ae8bad05ea3db6c470cc291c8877b5c39be706e844e059126ab11311a"
+    },
+    {
+      "path": "api/src/migrations/056_shared_origin_lineage.ts",
+      "sha256": "ce689f959241f3639b1c6104e74e6f89acd8c0c3f4c75326906db20b4c81e9dc"
+    },
+    {
+      "path": "api/src/migrations/057_finished_product_production.ts",
+      "sha256": "95b4746e0d7a6ee0defbc864a3e0a61aa77060772dde396713071037ca60f21d"
     }
   ]
 }

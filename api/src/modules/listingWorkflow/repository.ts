@@ -1,3 +1,4 @@
+import { assertFinishedBatchReleased } from '../production/finishedProducts';
 import type { PoolClient } from 'pg';
 import { query } from '../../db';
 import { inDatabaseTransaction } from '../../services/databaseTransaction';
@@ -51,7 +52,10 @@ function transactionRepository(client: PoolClient): ListingTransaction {
         )
       ).rows[0];
     },
-    assertNotRecalled: (id) => assertBatchNotRecalled(client, id),
+    assertNotRecalled: async (id) => {
+      await assertBatchNotRecalled(client, id);
+      await assertFinishedBatchReleased(client, id);
+    },
     async publishedQuantity(id, excludingId) {
       const result =
         excludingId === undefined
@@ -107,6 +111,8 @@ export const listingRepository: ListingRepository = {
               b.source_mode, b.source_name, b.source_country, b.source_region,
               ${activeBatchRecallSql('b.id')} AS "activeRecall",
               f.name as farm_name, f.region as farm_region, f.country as farm_country,
+              (SELECT profile.slug FROM product_profiles profile
+               WHERE profile.batch_id=b.id AND profile.visibility='published') AS published_origin_slug,
               h.batch_id
        FROM listings l
        JOIN organizations o ON o.id = l.seller_organization_id

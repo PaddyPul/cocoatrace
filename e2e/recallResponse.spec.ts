@@ -263,7 +263,7 @@ test('unavailable genealogy does not hide recall responses or missing-contact es
 }) => {
   await mock(page, true, true);
   await page.goto('/recalls');
-  await expect(page.getByText(/Genealogy records are unavailable:/)).toBeVisible();
+  await expect(page.getByText(/We could not load the batches/)).toBeVisible();
   await page.getByRole('button', { name: 'Open response', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Recall response and recovery' })).toBeVisible();
   await expect(page.getByText(/No eligible contact account is available/)).toBeVisible();
@@ -288,24 +288,24 @@ test('recall activation reviews scope before writing and retains the draft after
     await route.fulfill({ status: 409, json: { error: 'Recall scope changed. Review again.' } });
   });
   await page.goto('/recalls');
-  await page.getByRole('button', { name: 'Activate recall', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a recall', exact: true }).click();
   await page.getByLabel('Acknowledgement deadline hours', { exact: true }).fill('12');
   await page.getByPlaceholder('Reference code *', { exact: true }).fill('REVIEW-1');
   await page
     .getByPlaceholder('Public notice title *', { exact: true })
     .fill('Reviewed peanut recall');
   await page.getByPlaceholder('Reason *', { exact: true }).fill('Investigated contamination risk');
-  await page.getByRole('button', { name: 'Activate recall', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Review recall', exact: true }).click();
   const review = page.getByRole('dialog', { name: 'Review recall activation', exact: true });
-  await expect(review).toContainText('lot-review');
-  await expect(review).toContainText('holds affected material');
-  await expect(review).toContainText('acknowledgement deadline 12 hours');
+  await expect(review).toContainText('LOT-REVIEW');
+  await expect(review).toContainText('puts affected goods on hold');
+  await expect(review).toContainText('reply within 12 hours');
   expect(writes).toBe(0);
   await review.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByPlaceholder('Reason *', { exact: true })).toHaveValue(
     'Investigated contamination risk',
   );
-  await page.getByRole('button', { name: 'Activate recall', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Review recall', exact: true }).click();
   await review.getByRole('button', { name: 'Confirm recall activation', exact: true }).click();
   await expect(review.getByRole('alert')).toContainText('Recall scope changed');
   expect(writes).toBe(1);

@@ -1,4 +1,5 @@
 export interface MaterialLot {
+  freeStockKg?: number;
   id: string;
   lotCode: string;
   lotType: 'source' | 'production' | 'packaging';
@@ -22,7 +23,15 @@ export interface TraceLotResult extends MaterialLot {
   recallQuantityKg?: number;
 }
 
+export interface BatchJourneyLink {
+  id: string;
+  from: string;
+  to: string;
+  inputKg: number;
+}
+
 export interface TraceBackResult {
+  links?: BatchJourneyLink[];
   analysis?: { status: 'complete'; workUnits: number; safetyClearance: false };
   direction: 'trace-back';
   targetLot: MaterialLot;
@@ -35,6 +44,7 @@ export interface TraceBackResult {
 }
 
 export interface RecallImpactResult {
+  links?: BatchJourneyLink[];
   analysis?: { status: 'complete'; workUnits: number; safetyClearance: false };
   direction: 'trace-forward';
   impactedLots: TraceLotResult[];

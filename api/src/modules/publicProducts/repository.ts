@@ -45,6 +45,7 @@ export function publishOwnedProfile(
     `UPDATE product_profiles pp SET visibility='published', published_at=COALESCE(published_at, NOW()), updated_at=NOW()
      FROM harvest_batches b
      WHERE pp.id=$1 AND b.id=pp.batch_id AND ($2::boolean OR b.current_holder_id=$3)
+       AND NOT EXISTS (SELECT 1 FROM finished_batch_releases r WHERE r.batch_id=b.id AND r.released_at IS NULL)
      RETURNING pp.*`,
     values,
   );

@@ -37,7 +37,7 @@
   "title.farm": ["Farm Details", "Détails de l’exploitation"],
   "title.farms": ["Farms", "Exploitations"],
   "title.batch": ["Batch Details", "Détails du lot"],
-  "title.batches": ["Harvest Batches", "Lots récoltés"],
+  "title.batches": ["Batches", "Lots"],
   "title.holding": ["Holding Details", "Détails du stock"],
   "title.holdings": ["Inventory Holdings", "Stocks détenus"],
   "title.offers": ["Offers", "Propositions"],
@@ -46,7 +46,7 @@
   "title.payments": ["Goods payments", "Paiements des marchandises"],
   "title.platform-fees": ["Platform Fees", "Frais de plateforme"],
   "title.evidence": ["Evidence Documents", "Documents justificatifs"],
-  "title.recalls": ["Traceability & Recalls", "Traçabilité et rappels"],
+  "title.recalls": ["Batch journey & recalls", "Traçabilité et rappels"],
   "title.audit": ["Audit Log", "Journal d’audit"],
   "title.certs": ["Certificates", "Certificats"],
   "title.my-listings": ["My Listings", "Mes offres"],
@@ -151,8 +151,8 @@
     "Gérez les documents et empreintes associés aux déclarations produit."
   ],
   "description.recalls": [
-    "Investigate lot genealogy, calculate impact and protect recipients.",
-    "Examinez la généalogie des lots et protégez les destinataires."
+    "See where goods came from, where they went and what to do if there is a problem.",
+    "Voyez d’où viennent les produits, où ils sont allés et que faire en cas de problème."
   ],
   "description.audit": [
     "Review the immutable record of sensitive platform activity.",
@@ -211,7 +211,7 @@
     "Genealogy and incident response",
     "Généalogie et gestion des incidents"
   ],
-  "command.batches.label": ["Harvest Batches", "Lots récoltés"],
+  "command.batches.label": ["Batches", "Lots"],
   "command.batches.hint": [
     "Source material and verification",
     "Origine et vérification des matières"
@@ -248,7 +248,7 @@
   "nav.platform-fees": ["Platform fees", "Frais de plateforme"],
   "nav.payments": ["Payments", "Paiements"],
   "nav.farms": ["Farms", "Exploitations"],
-  "nav.batches": ["Harvest batches", "Lots récoltés"],
+  "nav.batches": ["Batches", "Lots"],
   "nav.certs": ["Certificates", "Certificats"],
   "nav.evidence": ["Evidence", "Preuves"],
   "nav.my-listings": ["My listings", "Mes offres"],
