@@ -72,6 +72,8 @@ const AccessControlsPage = lazy(() => import('./pages/AccessControlsPage'));
 const AccessApplicationsPage = lazy(() => import('./pages/AccessApplicationsPage'));
 const OperationsPage = lazy(() => import('./pages/OperationsPage'));
 
+const WorkspaceSetupUnavailable = lazy(() => import('./components/auth/WorkspaceSetupUnavailable'));
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, onboarding, onboardingLoading, onboardingError, refreshOnboarding } =
     useAuthCtx();
@@ -91,24 +93,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       </main>
     );
   if (onboardingError)
-    return (
-      <main className="min-h-screen bg-surface-darker p-6 text-text-primary">
-        <section className="mx-auto max-w-xl space-y-4">
-          <h1 className="text-xl font-bold">Workspace setup unavailable</h1>
-          <p role="alert">{onboardingError}</p>
-          <p>
-            Your setup state is unknown. Retry before continuing; no empty or completed setup is
-            assumed.
-          </p>
-          <button className="btn" onClick={() => void refreshOnboarding()}>
-            Retry workspace setup
-          </button>
-          <a className="ml-4 underline" href="/service-status">
-            Check service status
-          </a>
-        </section>
-      </main>
-    );
+    return <WorkspaceSetupUnavailable message={onboardingError} retry={refreshOnboarding} />;
   if (onboarding && onboarding.status !== 'completed' && location.pathname !== '/onboarding')
     return <Navigate to="/onboarding" replace />;
   return <ErrorBoundary>{children}</ErrorBoundary>;

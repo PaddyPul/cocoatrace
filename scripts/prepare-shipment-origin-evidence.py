@@ -56,29 +56,32 @@ def prepare(plots_path, geometry_path, movements_path):
     return {**movements, "plots": plots}
 
 
-def workspace_path(value):
-    """Limit CLI file access to the directory where the command is run."""
-    root = Path.cwd().resolve()
-    resolved = Path(value).resolve()
-    if not resolved.is_relative_to(root):
-        raise argparse.ArgumentTypeError("File must be inside the working directory")
+def workspace_input(root, name):
+    resolved = (root / name).resolve(strict=True)
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError(f"{name} must resolve to a file inside the working directory")
     return resolved
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plots", type=workspace_path, required=True)
-    parser.add_argument("--geojson", type=workspace_path, required=True)
-    parser.add_argument("--movements", type=workspace_path, required=True)
-    parser.add_argument("--output", type=workspace_path, required=True)
-    args = parser.parse_args()
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Reads plots.csv, plots.geojson and movements.json from the working directory "
+        "and creates shipment-evidence.json there.",
+    )
+    parser.parse_args()
     try:
-        record = prepare(args.plots, args.geojson, args.movements)
+        root = Path.cwd().resolve()
+        record = prepare(
+            workspace_input(root, "plots.csv"),
+            workspace_input(root, "plots.geojson"),
+            workspace_input(root, "movements.json"),
+        )
         payload = json.dumps(record, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         # Keep room for the API request envelope under the app's existing JSON limit.
         if len(payload.encode("utf-8")) > 100 * 1024 - 256:
             raise ValueError("Shipment evidence exceeds the supported upload size")
-        with args.output.open("x", encoding="utf-8") as output:
+        with (root / "shipment-evidence.json").open("x", encoding="utf-8") as output:
             output.write(payload + "\n")
     except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"Unable to prepare shipment evidence: {error}\n")

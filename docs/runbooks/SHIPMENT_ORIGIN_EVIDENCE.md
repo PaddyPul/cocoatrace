@@ -28,10 +28,10 @@ Run the migration against your configured local BetterTrade PostgreSQL database.
 
 ## Prepare an import from existing records
 
-Export plot records to CSV, export spatial data as a GeoJSON FeatureCollection, and export this shipment's physical receipts, processing and allocations as JSON. The [preparation script](../../scripts/prepare-shipment-origin-evidence.py) joins these files locally without a third-party service. Run it from the directory containing the exports and keep all inputs and the output within that directory.
+Export plot records to CSV, export spatial data as a GeoJSON FeatureCollection, and export this shipment's physical receipts, processing and allocations as JSON. The [preparation script](../../scripts/prepare-shipment-origin-evidence.py) joins these files locally without a third-party service. Name the exports `plots.csv`, `plots.geojson`, and `movements.json`. Run the script from that directory using its full path. It creates `shipment-evidence.json` and refuses to overwrite an existing file.
 
 ```powershell
-python scripts/prepare-shipment-origin-evidence.py --plots plots.csv --geojson plots.geojson --movements movements.json --output shipment-evidence.json
+python /path/to/cocoatrace/scripts/prepare-shipment-origin-evidence.py
 ```
 
 CSV columns are `id,producer,country,hectares,locationEvidence,landUseEvidence,legalityEvidence`. Put the matching CSV ID in each GeoJSON Feature's `properties.plotId`. Use two-letter country codes and Point or Polygon geometries. A known plot with missing geometry can be imported for review.
