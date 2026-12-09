@@ -160,16 +160,22 @@ test('marketplace navigates and highlights an off-page published listing without
 }) => {
   await mock(page);
   await page.goto('/marketplace');
-  await expect(page.getByText('First supply · Supplier · 10 kg available', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('First supply · Supplier · 10 kg available', { exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Next supply', exact: true }).click();
-  await expect(page.getByText('Later supply · Supplier · 10 kg available', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Later supply · Supplier · 10 kg available', { exact: true }),
+  ).toBeVisible();
   await page.getByLabel('Search marketplace supply', { exact: true }).fill('Later');
   await expect(page.getByRole('button', { name: 'Previous supply', exact: true })).toBeDisabled();
   await page.goto('/marketplace?published=later-supply');
   await expect(
     page.getByText('Your supply is visible in the marketplace', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('Later supply · Supplier · 10 kg available', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Later supply · Supplier · 10 kg available', { exact: true }),
+  ).toBeVisible();
 });
 
 test('supplier home uses full aggregate counts, not the first inventory page', async ({ page }) => {
