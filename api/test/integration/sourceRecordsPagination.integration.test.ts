@@ -61,6 +61,35 @@ describe('paged source records and scoped aggregates',()=>{
     expect((await get('/batches')).status).toBe(422);
     expect((await get('/batches/page',{farm,cursor:first.body.nextCursor})).status).toBe(400);
   });
+  it('applies farm, plot and crop filters before paging sorted batches', async () => {
+    const first = await get('/batches/page', {
+      farmName: 'Own source', crop: 'shea', sort: 'heaviest', limit: '1',
+    });
+    expect(first.status).toBe(200);
+    const next = await get('/batches/page', {
+      farmName: 'Own source', crop: 'shea', sort: 'heaviest', limit: '1', cursor: first.body.nextCursor,
+    });
+    expect(next.status).toBe(200);
+    expect(first.body.items[0].id > next.body.items[0].id).toBe(true);
+    expect((await get('/batches/page', {
+      farmName: 'Own source', crop: 'shea', sort: 'lightest', cursor: first.body.nextCursor,
+    })).status).toBe(400);
+
+    const batch = first.body.items[0];
+    const plot = (await query(
+      "INSERT INTO farm_plots(farm_id,plot_code,area_hectares) VALUES($1,'SORT-PILOT-PLOT',1) RETURNING id",
+      [batch.farm_id],
+    )).rows[0].id;
+    try {
+      await query('UPDATE harvest_batches SET plot_ids=ARRAY[$1::uuid] WHERE id=$2', [plot, batch.id]);
+      const found = await get('/batches/page', { plot: 'sort-pilot', crop: 'shea' });
+      expect(found.status).toBe(200);
+      expect(found.body.items.map((row: { id: string }) => row.id)).toEqual([batch.id]);
+    } finally {
+      await query('UPDATE harvest_batches SET plot_ids=DEFAULT WHERE id=$1', [batch.id]);
+      await query('DELETE FROM farm_plots WHERE id=$1', [plot]);
+    }
+  });
   it('retains cooperative/certifier farm and holding/attestation batch relationships without granting owned-source selection',async()=>{
     await query('UPDATE farms SET cooperative_organization_id=$1 WHERE id=$2',[cooperative.org,foreignFarm]);
     certificate=(await query("INSERT INTO organic_certificates(certifier_organization_id,farmer_organization_id,farm_id,valid_from,valid_to,issuing_authority,accreditation_reference) VALUES($1,$2,$3,CURRENT_DATE,CURRENT_DATE+1,'Test issuer','Test reference') RETURNING id",[certifier.org,foreign.org,foreignFarm])).rows[0].id;

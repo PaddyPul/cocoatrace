@@ -10,6 +10,7 @@ export interface LotPageInput {
   search: string;
   after?: string;
   scope: string;
+  kind?: string;
 }
 interface LotRow {
   id: string;
@@ -36,9 +37,9 @@ export function parseLotPage(
   seeAll: boolean,
 ): LotPageInput {
   for (const key of Object.keys(query))
-    if (!['limit', 'search', 'cursor'].includes(key))
+    if (!['limit', 'search', 'cursor', 'kind'].includes(key))
       throw new ValidationError('Unknown lot page parameter');
-  const { limit = '50', search = '', cursor } = query;
+  const { limit = '50', search = '', cursor, kind = '' } = query;
   if (typeof limit !== 'string' || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > LOT_PAGE_LIMIT)
     throw new ValidationError('Lot page limit must be between 1 and 100');
   if (
@@ -49,9 +50,11 @@ export function parseLotPage(
     throw new ValidationError(
       'Lot search must be at most 80 characters without control characters',
     );
+  if (typeof kind !== 'string' || !['', 'source', 'production', 'packaging'].includes(kind))
+    throw new ValidationError('Invalid batch type');
   const normalized = search.trim().toLowerCase();
   const scope = createHash('sha256')
-    .update(JSON.stringify([organizationId, seeAll, normalized]))
+    .update(JSON.stringify([organizationId, seeAll, normalized, kind]))
     .digest('hex');
   let after: string | undefined;
   if (cursor !== undefined) {
@@ -74,7 +77,7 @@ export function parseLotPage(
       throw new ValidationError('Invalid lot cursor; restart the search');
     }
   }
-  return { limit: Number(limit), search: normalized, after, scope };
+  return { limit: Number(limit), search: normalized, after, scope, ...(kind ? { kind } : {}) };
 }
 
 export async function readLotPage(
@@ -93,9 +96,16 @@ export async function readLotPage(
       OR EXISTS (SELECT 1 FROM batch_holdings h JOIN sales_contracts c ON c.holding_id=h.id WHERE h.batch_id=ml.batch_id AND (c.seller_organization_id=$1 OR c.buyer_organization_id=$1))
       OR EXISTS (SELECT 1 FROM lot_distributions d WHERE d.lot_id=ml.id AND d.recipient_organization_id=$1))
       AND ($3::uuid IS NULL OR ml.id>$3::uuid)
-      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4 OR ml.batch_id::text=$4 OR EXISTS (
-        SELECT 1 FROM origin_lots selected WHERE selected.lot_id=ml.id AND selected.seller_id=$1
-          AND (lower(selected.activity->>'reference')=$4 OR lower(selected.activity->'supplierIntake'->>'supplierLot')=$4)
+      AND ($7::text='' OR ml.lot_type=$7)
+      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4 OR ml.batch_id::text=$4 OR ml.id IN (
+        SELECT selected.lot_id FROM origin_lots selected
+        LEFT JOIN origin_plots sp ON sp.seller_id=selected.seller_id AND sp.external_id=selected.plot_id
+        WHERE selected.seller_id=$1
+          AND concat_ws(' ',selected.activity->>'reference',selected.activity->'supplierIntake'->>'supplierLot',selected.plot_id,sp.evidence->>'plotCode',sp.evidence->>'producer') ILIKE $5 ESCAPE '\\'
+      ) OR ml.batch_id IN (
+        SELECT hb.id FROM harvest_batches hb JOIN farms hf ON hf.id=hb.farm_id
+        LEFT JOIN farm_plots hp ON hp.farm_id=hf.id AND hp.id=ANY(hb.plot_ids)
+        WHERE concat_ws(' ',hf.name,hp.plot_code) ILIKE $5 ESCAPE '\\'
       ))
     ORDER BY ml.id LIMIT $6
   ) SELECT ml.id,ml.lot_code,ml.lot_type,CASE WHEN origin.activity->>'kind'='process' AND ml.product_name LIKE 'Origin evidence %'
@@ -128,6 +138,7 @@ export async function readLotPage(
       input.search,
       `%${input.search.replace(/[\\%_]/g, '\\$&')}%`,
       input.limit + 1,
+      input.kind || '',
     ],
   );
   const visible = result.rows.slice(0, input.limit);

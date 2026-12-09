@@ -3,7 +3,9 @@ import { requireAuth } from '../../middleware/auth';
 import { sensitiveActionLimit } from '../../middleware/security';
 import { ValidationError } from '../../errors';
 import { notificationFeed, setNoticeRead } from './repository';
+import { notificationStream } from './stream';
 const router = Router();
+router.get('/notifications/stream', requireAuth, notificationStream);
 router.get('/notifications/page', requireAuth, async (req, res) => {
   res.json(await notificationFeed(req.user!, req.query));
 });

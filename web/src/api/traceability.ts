@@ -112,10 +112,10 @@ export const recalls = {
 
 export const traceability = {
   listLots: () => api<import('../types').MaterialLot[]>('GET', '/traceability/lots'),
-  listLotPage: (search = '', cursor?: string) =>
+  listLotPage: (search = '', cursor?: string, kind?: string) =>
     api<{ items: import('../types').MaterialLot[]; nextCursor: string | null; hasMore: boolean }>(
       'GET',
-      `/traceability/lots/page?${new URLSearchParams({ search, limit: '50', ...(cursor ? { cursor } : {}) })}`,
+      `/traceability/lots/page?${new URLSearchParams({ search, limit: '50', ...(kind ? { kind } : {}), ...(cursor ? { cursor } : {}) })}`,
     ),
   traceBack: (lotId: string, quantityKg?: number) =>
     api<import('../types').TraceBackResult>(

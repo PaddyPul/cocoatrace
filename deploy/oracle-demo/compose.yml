@@ -63,6 +63,8 @@ services:
       MFA_ENFORCED: 'true'
       IDENTITY_EMAIL_ENABLED: 'true'
       EMAIL_SUPPORT_ADDRESS: bettertrade.notifications@gmail.com
+      ADMIN_TASK_EMAIL_ENABLED: 'true'
+      ADMIN_TASK_EMAIL_RECIPIENTS: ${ADMIN_TASK_EMAIL_RECIPIENTS:-}
       EVIDENCE_STORAGE_DRIVER: local
       EVIDENCE_STORAGE_LOCAL_ROOT: /app/private-evidence
       EVIDENCE_SCANNER_DRIVER: clamav

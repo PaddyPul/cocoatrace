@@ -118,6 +118,21 @@ export async function batchPage(
   const farm = text(parameters.farm, 'farm identifier', 36);
   if (farm && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(farm))
     throw new ValidationError('Invalid farm identifier');
+  const farmName = text(parameters.farmName, 'farm name', 80);
+  const plot = text(parameters.plot, 'plot code', 80);
+  const crop = text(parameters.crop, 'crop', 80);
+  const sort = parameters.sort ?? 'id';
+  const sortValue = sort === 'heaviest' || sort === 'lightest' ? 'quantity_kg' : 'harvest_date';
+  const descending = sort === 'newest' || sort === 'heaviest';
+  const direction = descending ? 'DESC' : 'ASC';
+  const compare = descending ? '<' : '>';
+  const sortKey =
+    sortValue === 'quantity_kg' ? 'b.quantity_kg' : "(b.harvest_date - DATE '0001-01-01')";
+  const position =
+    sort !== 'id' ? `(${sortKey},b.id)${compare}($13::numeric,$4::uuid)` : 'b.id>$4::uuid';
+  const cursorProjection =
+    sort === 'id' || sortValue === 'quantity_kg' ? '' : `, ${sortKey} AS sort_day`;
+  const order = sort !== 'id' ? `b.${sortValue} ${direction},b.id ${direction}` : 'b.id';
   const activity = text(parameters.activity, 'activity', 16);
   if (
     activity &&
@@ -126,17 +141,22 @@ export async function batchPage(
     throw new ValidationError('Invalid batch activity');
   const input = parsePage(
     parameters,
-    ['batches', actor.organizationId, all, mine, farm, activity],
-    ['mine', 'farm', 'activity'],
+    ['batches', actor.organizationId, all, mine, farm, activity, farmName, plot, crop],
+    ['mine', 'farm', 'activity', 'farmName', 'plot', 'crop'],
+    ['id', 'newest', 'oldest', 'heaviest', 'lightest'],
   );
   const result = await execute(
-    `${batchSelect} ${batchFrom} WHERE ${batchVisible}
+    `${batchSelect}${cursorProjection} ${batchFrom} WHERE ${batchVisible}
     AND (NOT $3::boolean OR b.current_holder_id=$1::uuid)
-    AND ($4::uuid IS NULL OR b.id>$4::uuid)
+    AND ($4::uuid IS NULL OR ${position})
     AND ($5::text='' OR concat_ws(' ',b.id,b.crop,f.name,b.source_name,o.name,b.grade) ILIKE $6::text ESCAPE '\\')
     AND ($7::uuid IS NULL OR b.farm_id=$7::uuid)
     AND ($9::text='' OR ${recordedActivity}=$9::text)
-    ORDER BY b.id LIMIT $8::int`,
+    AND ($10::text='%' OR f.name ILIKE $10::text ESCAPE '\\')
+    AND ($11::text='%' OR EXISTS (SELECT 1 FROM farm_plots p WHERE p.farm_id=b.farm_id
+      AND p.id=ANY(b.plot_ids) AND p.plot_code ILIKE $11::text ESCAPE '\\'))
+    AND ($12::text='%' OR b.crop ILIKE $12::text ESCAPE '\\')
+    ORDER BY ${order} LIMIT $8::int`,
     [
       actor.organizationId,
       all,
@@ -147,10 +167,24 @@ export async function batchPage(
       farm || null,
       input.limit + 1,
       activity,
+      farmName ? literal(farmName) : '%',
+      plot ? literal(plot) : '%',
+      crop ? literal(crop) : '%',
+      ...(sort === 'id' ? [] : [input.cursor?.key ?? null]),
     ],
   );
-  const page = pageResult(result.rows, input);
-  return { ...page, items: await enrich(execute, page.items) };
+  const page = pageResult(
+    result.rows,
+    input,
+    sort === 'id' ? '' : sortValue === 'quantity_kg' ? 'quantity_kg' : 'sort_day',
+  );
+  return {
+    ...page,
+    items: await enrich(
+      execute,
+      page.items.map(({ sort_day: _sortDay, ...row }) => row),
+    ),
+  };
 }
 export async function farmSummary(execute: Execute, actor: Actor) {
   return (

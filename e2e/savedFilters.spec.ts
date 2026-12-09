@@ -72,6 +72,13 @@ async function fixture(page: Page, mode: 'normal' | 'malformed' | 'blocked' = 'n
       return route.fulfill({
         json: { received_count: 2, sent_count: 0, received_pending: 0, sent_pending: 0 },
       });
+    if (request.method() === 'GET' && url.pathname === '/api/notifications/summary')
+      return route.fulfill({ json: { unreadCount: 0, currentCount: 0 } });
+    if (request.method() === 'GET' && url.pathname === '/api/notifications/stream')
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: 'retry: 60000\nevent: ready\ndata: 1\n\n',
+      });
     if (url.pathname === '/api/offers/page') {
       requests.push(url.search);
       return route.fulfill({

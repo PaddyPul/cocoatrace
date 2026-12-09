@@ -71,7 +71,7 @@ export async function accessApplicationPage(
     await execute(
       `SELECT id FROM organization_access_applications WHERE ($1::text='all' OR status=$1::text)
     AND ($2::uuid IS NULL OR id<$2::uuid)
-    AND ($3::text='' OR concat_ws(' ',organization_name,organization_type,jurisdiction,admin_name,admin_email) ILIKE $4::text ESCAPE '\\') ORDER BY id DESC LIMIT $5::int`,
+    AND ($3::text='' OR id::text=$3::text OR concat_ws(' ',organization_name,organization_type,jurisdiction,admin_name,admin_email) ILIKE $4::text ESCAPE '\\') ORDER BY id DESC LIMIT $5::int`,
       [filter, input.cursor?.id || null, input.search, literal(input.search), input.limit + 1],
     )
   ).rows;

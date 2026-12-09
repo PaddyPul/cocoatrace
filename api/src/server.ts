@@ -1,3 +1,4 @@
+import { stopNotificationStreams } from './modules/notifications/stream';
 import { startOperationsWorkers } from './modules/operations/worker';
 import logger from './logger';
 import { startOperationsAlertWorker } from './modules/operations/alertWorker';
@@ -18,7 +19,8 @@ async function start(): Promise<void> {
   const stopWorkers = startOperationsWorkers();
   const stopAlerts = startOperationsAlertWorker();
   registerGracefulShutdown(server, pool, logger, {
-    stopBackgroundWork: () => Promise.all([stopWorkers(), stopAlerts()]).then(() => undefined),
+    stopBackgroundWork: () =>
+      Promise.all([stopWorkers(), stopAlerts(), stopNotificationStreams()]).then(() => undefined),
   });
 }
 

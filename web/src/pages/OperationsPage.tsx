@@ -29,7 +29,7 @@ const emailNames = {
   invitation: 'Invitation',
   operator_alert: 'Operator alert',
 };
-const names = [
+const originalJobs = [
   'evidence_scan',
   'evidence_cleanup',
   'payment_reminders',
@@ -37,6 +37,7 @@ const names = [
   'fee_statement_email',
   'invitation_email',
 ];
+const names = [...originalJobs, 'document_presentation', 'admin_task_email'];
 const unsafe = ['LIVE_EVIDENCE_REFERENCE', 'INVALID_OBJECT_KEY', 'STORAGE_PROVIDER_MISMATCH'];
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -75,7 +76,7 @@ function statuses(value: unknown): value is { healthy: boolean; jobs: Job[] } {
       return true;
     }) &&
     (!value.healthy ||
-      (value.jobs.length === names.length &&
+      (originalJobs.every((name) => seen.has(name)) &&
         value.jobs.every(
           (row) =>
             record(row) &&

@@ -9,6 +9,7 @@ export const jobNames = [
   'fee_statement_email',
   'invitation_email',
   'document_presentation',
+  'admin_task_email',
 ] as const;
 export type JobName = (typeof jobNames)[number];
 export type JobResult = {

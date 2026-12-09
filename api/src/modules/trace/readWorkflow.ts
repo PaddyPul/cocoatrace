@@ -42,7 +42,11 @@ export async function listTraceLotPage(
 ): Promise<Awaited<ReturnType<typeof readLotPage>>> {
   const seeAll = canSeeAll(actor);
   const input = parseLotPage(query, actor.organizationId, seeAll);
-  return withTraceRead((execute) => readLotPage(execute, actor.organizationId, seeAll, input));
+  return withTraceRead(async (execute) => {
+    // Compilation can dominate the statement budget for a small, bounded page.
+    await execute('SET LOCAL jit = off');
+    return readLotPage(execute, actor.organizationId, seeAll, input);
+  });
 }
 export async function listTraceLots(actor: Actor): Promise<TraceLot[]> {
   return withTraceRead(async (execute) => {

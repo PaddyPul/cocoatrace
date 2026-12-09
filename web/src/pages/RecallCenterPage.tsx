@@ -32,6 +32,7 @@ export default function RecallCenterPage() {
   const [lotLoading, setLotLoading] = useState(true);
   const [lotSearchDraft, setLotSearchDraft] = useState('');
   const [lotSearch, setLotSearch] = useState('');
+  const [lotKind, setLotKind] = useState('');
   const [lotCursors, setLotCursors] = useState<(string | undefined)[]>([undefined]);
   const [lotNextCursor, setLotNextCursor] = useState<string | null>(null);
   const [lotRefresh, setLotRefresh] = useState(0);
@@ -113,6 +114,7 @@ export default function RecallCenterPage() {
   useEffect(() => {
     setLotCursors([undefined]);
     setLotSearch(requestedBatch);
+    setLotKind('');
     setLotSearchDraft(requestedBatch);
     if (requestedBatch) setTraceMode('trace-back');
   }, [user?.id, requestedBatch]);
@@ -136,7 +138,7 @@ export default function RecallCenterPage() {
       return;
     }
     traceability
-      .listLotPage(lotSearch, lotCursors[lotCursors.length - 1])
+      .listLotPage(lotSearch, lotCursors[lotCursors.length - 1], lotKind)
       .then((page) => {
         if (!active) return;
         setLots(page.items);
@@ -168,6 +170,7 @@ export default function RecallCenterPage() {
   }, [
     canInvestigate,
     lotSearch,
+    lotKind,
     lotCursors,
     lotRefresh,
     user?.id,
@@ -399,8 +402,26 @@ export default function RecallCenterPage() {
                 maxLength={80}
                 value={lotSearchDraft}
                 onChange={(event) => setLotSearchDraft(event.target.value)}
-                placeholder="Search by name or batch code"
+                placeholder="Batch, product, farm or plot"
               />
+              <label>
+                Batch type
+                <select
+                  className="form-select"
+                  aria-label="Batch type"
+                  value={lotKind}
+                  disabled={lotLoading || traceBusy}
+                  onChange={(event) => {
+                    setLotKind(event.target.value);
+                    setLotCursors([undefined]);
+                  }}
+                >
+                  <option value="">All batches</option>
+                  <option value="source">Harvests and deliveries</option>
+                  <option value="production">Processed batches</option>
+                  <option value="packaging">Packed batches</option>
+                </select>
+              </label>
               <button
                 type="submit"
                 className="btn btn-secondary"
@@ -441,6 +462,7 @@ export default function RecallCenterPage() {
                 </label>
                 <select
                   id="journey-batch"
+                  size={Math.min(6, lots.length + 1)}
                   disabled={traceBusy}
                   className="form-select"
                   value={selectedLotId}
@@ -455,8 +477,11 @@ export default function RecallCenterPage() {
                   <option value="">Choose a batch</option>
                   {lots.map((lot) => (
                     <option key={lot.id} value={lot.id}>
-                      {lot.productName} · {lot.lotCode} · {Number(lot.quantityKg).toLocaleString()}{' '}
-                      kg
+                      {lot.productName} · {lot.sourceLabel ? `${lot.sourceLabel} · ` : ''}
+                      {lot.lotCode.startsWith('ORIGIN-')
+                        ? lot.lotCode.slice(0, 15) + '…'
+                        : lot.lotCode}{' '}
+                      · {Number(lot.quantityKg).toLocaleString()} kg
                     </option>
                   ))}
                 </select>
@@ -567,7 +592,7 @@ export default function RecallCenterPage() {
             <p className="mt-4 text-xs text-text-secondary">
               There are no more batches here. Go back or search again.
             </p>
-          ) : lotSearch ? (
+          ) : lotSearch || lotKind ? (
             <p className="mt-4 text-xs text-text-secondary">
               No batches match your search. Try another name or code.
             </p>

@@ -27,6 +27,26 @@ describe('source record bounded reads', () => {
     for (let i = 1; i <= 8; i++) expect(sql).toContain(`$${i}::`);
     expect(parameters[6]).toBe('11111111-1111-1111-1111-111111111111');
   });
+  it('binds batch ordering and harvest filters to the cursor', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      rows: [
+        { id: '11111111-1111-1111-1111-111111111111', quantity_kg: '10.000' },
+        { id: '22222222-2222-2222-2222-222222222222' },
+      ],
+    });
+    const filters = { sort: 'heaviest', farmName: 'Akwapim', crop: 'Ginger', plot: 'A_%' };
+    const first = await batchPage(execute, actor, { ...filters, limit: '1' });
+    await batchPage(execute, actor, { ...filters, cursor: first.nextCursor });
+    expect(execute.mock.calls[1][0]).toContain('ORDER BY b.quantity_kg DESC,b.id DESC');
+    expect(execute.mock.calls[1][1].slice(9, 12)).toEqual(['%Akwapim%', '%A\\_\\%%', '%Ginger%']);
+    await expect(
+      batchPage(execute, actor, {
+        ...filters,
+        sort: 'oldest',
+        cursor: first.nextCursor,
+      }),
+    ).rejects.toThrow('Invalid page cursor');
+  });
   it('binds farm cursor to live read-all scope and owned filter', async () => {
     const execute = vi.fn().mockResolvedValue({
       rows: [

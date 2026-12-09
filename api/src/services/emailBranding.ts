@@ -14,6 +14,7 @@ const actions: Record<IdentityEmailCategory, string> = {
   recall: 'Review recall notice',
   payment_reminder: 'Review payment',
   fee_statement: 'View fee statement',
+  admin_task: 'Review pending task',
   operations_alert: 'Open operations console',
 };
 const escape = (value: string): string =>
