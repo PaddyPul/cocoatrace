@@ -98,13 +98,14 @@ describe('bounded trace lot selector', () => {
       expect(first.body.items).toHaveLength(100);
       expect(first.body.hasMore).toBe(true);
       const production = await get({ search: prefix, kind: 'production', limit: '100' });
-      expect(production.status).toBe(200);
+      expect(production.status, JSON.stringify(production.body)).toBe(200);
       expect(production.body.items).toHaveLength(100);
       expect((await get({ search: prefix, kind: 'source' })).body.items).toEqual([]);
       expect((await get({ search: prefix, kind: 'source', cursor: production.body.nextCursor })).status).toBe(400);
       // Measure the actual PostgreSQL plan against 2,501 permitted records.
       // Assertion is structural, not a hardware-dependent wall-clock threshold.
       await withTraceRead(async execute => {
+        await execute('SET LOCAL jit = off');
         await readLotPage(async (sql, parameters) => {
           const explained = await execute(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`, parameters);
           const report = explained.rows[0]['QUERY PLAN'][0];
@@ -118,7 +119,7 @@ describe('bounded trace lot selector', () => {
           }
           expect(boundedPageFound).toBe(true);
           return execute(sql, parameters);
-        }, seller.organizationId, false, parseLotPage({ search: prefix, limit: '100' }, seller.organizationId, false));
+        }, seller.organizationId, false, parseLotPage({ search: prefix, kind: 'production', limit: '100' }, seller.organizationId, false));
       });
       const second = await get({ search: prefix, limit: '100', cursor: first.body.nextCursor });
       expect(second.status).toBe(200);
@@ -287,6 +288,14 @@ describe('real PostgreSQL recall containment', () => {
       // Exercise the migration against a pre-022 state inside this disposable
       // database transaction. Rollback restores the original table and fixtures.
       await client.query('BEGIN');
+      // The legacy schema had no live notification triggers. The lot insert
+      // and backfill writes would otherwise query the table being recreated.
+      await client.query(
+        'ALTER TABLE recall_affected_lots DISABLE TRIGGER live_recall_trade_change',
+      );
+      await client.query(
+        'ALTER TABLE recall_affected_batches DISABLE TRIGGER live_recall_trade_change',
+      );
       await client.query('DROP TABLE recall_safety_holds');
       const ids: string[] = [];
       for (const [s, status] of [[activeSupply, 'active'], [resolvedSupply, 'resolved']] as const) {

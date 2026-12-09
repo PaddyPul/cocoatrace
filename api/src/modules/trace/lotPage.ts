@@ -97,15 +97,15 @@ export async function readLotPage(
       OR EXISTS (SELECT 1 FROM lot_distributions d WHERE d.lot_id=ml.id AND d.recipient_organization_id=$1))
       AND ($3::uuid IS NULL OR ml.id>$3::uuid)
       AND ($7::text='' OR ml.lot_type=$7)
-      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4 OR ml.batch_id::text=$4 OR EXISTS (
-        SELECT 1 FROM origin_lots selected
+      AND ($4='' OR ml.lot_code ILIKE $5 ESCAPE '\\' OR ml.product_name ILIKE $5 ESCAPE '\\' OR ml.id::text=$4 OR ml.batch_id::text=$4 OR ml.id IN (
+        SELECT selected.lot_id FROM origin_lots selected
         LEFT JOIN origin_plots sp ON sp.seller_id=selected.seller_id AND sp.external_id=selected.plot_id
-        WHERE selected.lot_id=ml.id AND selected.seller_id=$1
+        WHERE selected.seller_id=$1
           AND concat_ws(' ',selected.activity->>'reference',selected.activity->'supplierIntake'->>'supplierLot',selected.plot_id,sp.evidence->>'plotCode',sp.evidence->>'producer') ILIKE $5 ESCAPE '\\'
-      ) OR EXISTS (
-        SELECT 1 FROM harvest_batches hb JOIN farms hf ON hf.id=hb.farm_id
+      ) OR ml.batch_id IN (
+        SELECT hb.id FROM harvest_batches hb JOIN farms hf ON hf.id=hb.farm_id
         LEFT JOIN farm_plots hp ON hp.farm_id=hf.id AND hp.id=ANY(hb.plot_ids)
-        WHERE hb.id=ml.batch_id AND concat_ws(' ',hf.name,hp.plot_code) ILIKE $5 ESCAPE '\\'
+        WHERE concat_ws(' ',hf.name,hp.plot_code) ILIKE $5 ESCAPE '\\'
       ))
     ORDER BY ml.id LIMIT $6
   ) SELECT ml.id,ml.lot_code,ml.lot_type,CASE WHEN origin.activity->>'kind'='process' AND ml.product_name LIKE 'Origin evidence %'
