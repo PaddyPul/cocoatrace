@@ -84,7 +84,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
         <div className="spinner" />
       </main>
     );
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace state={location.pathname + location.search} />;
   if (user.mfa?.required && !user.mfa.verified) return <PasskeysPage />;
   if (onboardingLoading)
     return (
@@ -101,13 +101,20 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuthCtx();
+  const { state } = useLocation();
   if (loading)
     return (
       <main className="grid min-h-screen place-items-center bg-surface-darker">
         <div className="spinner" />
       </main>
     );
-  if (user) return <Navigate to="/home" replace />;
+  if (user) {
+    const adminReview =
+      user.permissions.includes('*') &&
+      typeof state === 'string' &&
+      /^\/(access-applications\?search=|platform-fees\/)[a-f0-9-]{36}$/.test(state);
+    return <Navigate to={adminReview ? state : '/home'} replace />;
+  }
   return <>{children}</>;
 }
 

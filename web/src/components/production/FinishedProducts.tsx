@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api/http';
 import { farms, type FarmPlot } from '../../api/sources';
@@ -44,11 +45,29 @@ function isFinishedRecord(value: unknown): value is FinishedRecord {
   );
 }
 
+const fieldExamples: Record<string, string> = {
+  supplier: 'e.g. Akwapim Spice Farm',
+  supplierLot: 'e.g. GCT-GIN-A',
+  country: 'e.g. GH',
+  weight: 'e.g. 12.5',
+  evidenceReference: 'e.g. DN-2026-001',
+  productRef: 'e.g. GCT-RECIPE-01',
+  version: 'e.g. 1',
+  name: 'e.g. Ginger–Cinnamon Tea',
+  productCode: 'e.g. 0902',
+  market: 'e.g. Ghana',
+  labelVersion: 'e.g. 1',
+  labelProductRef: 'e.g. GCT-RECIPE-01',
+  packageReference: 'e.g. GCT-PACK-01',
+  ingredients: 'e.g. Ginger, Cinnamon',
+  note: 'e.g. Label checked against recipe version 1',
+};
+
 function fields(labels: Record<string, string>) {
   return Object.entries(labels).map(([key, label]) => (
     <label key={key} className="block">
       {label}
-      <input name={key} className="form-input" required />
+      <input name={key} className="form-input" required placeholder={fieldExamples[key]} />
     </label>
   ));
 }
@@ -59,12 +78,12 @@ export function FinishedSetup({
   initialMode,
   initialIngredient,
 }: {
-  onSaved: () => void;
+  onSaved: (recipe?: { id: string; productCode: string }) => void;
   onNext: () => void;
-  initialMode?: 'intake' | 'spec';
+  initialMode: 'intake' | 'spec';
   initialIngredient?: string;
 }) {
-  const [mode, setMode] = useState<'intake' | 'spec' | undefined>(initialMode);
+  const mode = initialMode;
   const [recipeRows, setRecipeRows] = useState(2);
   const [farmId, setFarmId] = useState('');
   const [plots, setPlots] = useState<FarmPlot[]>([]);
@@ -91,13 +110,11 @@ export function FinishedSetup({
   }, [farmId, plotCursor]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const get = (key: string) => String(data.get(key) ?? '');
     setError('');
-    setMessage('');
     setBusy(true);
     try {
       if (mode === 'intake') {
@@ -114,14 +131,9 @@ export function FinishedSetup({
           ...(plot ? { plot: JSON.parse(plot) } : {}),
           ...(get('sourcePlotId') ? { sourcePlotId: get('sourcePlotId') } : {}),
         });
-        setMessage(
-          data.has('plotRequired') && !plot && !get('sourcePlotId')
-            ? 'Delivery saved. Field records are still missing.'
-            : 'Delivery saved.',
-        );
       } else {
         const ingredients = data.getAll('ingredientName').map((value) => String(value).trim());
-        await api('POST', '/production/specifications', {
+        const saved = await api<{ id: string }>('POST', '/production/specifications', {
           productRef: get('productRef'),
           version: get('version'),
           name: get('name'),
@@ -131,9 +143,9 @@ export function FinishedSetup({
           ingredientGrams: data.getAll('ingredientWeight').map((value) => asGrams(String(value))),
           allergens: list(get('allergens')),
         });
-        setMessage('Recipe saved.');
+        onSaved({ id: saved.id, productCode: get('productCode') });
+        return;
       }
-      setMode(undefined);
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save.');
@@ -143,164 +155,151 @@ export function FinishedSetup({
   }
   return (
     <div className="space-y-2">
-      {!mode && (
-        <div className="space-y-3 rounded-xl border border-border p-5">
-          {message && <p role="status">{message}</p>}
-          <button type="button" className="btn btn-primary" onClick={onNext}>
-            {initialMode === 'spec' ? 'Next · check ingredients' : 'Next · record batch'}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setMode(initialMode);
-              setError('');
-            }}
-          >
-            {initialMode === 'intake' ? 'Add another delivery' : 'Add another recipe'}
-          </button>
-        </div>
-      )}
       {error && <p role="alert">{error}</p>}
-      {mode && (
-        <form
-          key={mode}
-          className="space-y-4 border border-border rounded-xl p-5"
-          onSubmit={(event) => void submit(event)}
-        >
-          <fieldset disabled={busy} className="space-y-2">
-            <legend className="text-xl font-semibold">
-              {mode === 'intake' ? 'Add a delivery from a supplier' : 'Make a recipe'}
-            </legend>
-            {mode === 'intake' ? (
-              <>
-                {fields({
-                  supplier: 'Supplier name',
-                  supplierLot: 'Batch number on the delivery',
-                  country: 'Country code (e.g. GH)',
-                  weight: 'How much arrived? (kg)',
-                  evidenceReference: 'Delivery note or supplier document number',
-                })}
+      <form
+        key={mode}
+        className="space-y-4 border border-border rounded-xl p-5"
+        onSubmit={(event) => void submit(event)}
+      >
+        <fieldset disabled={busy} className="space-y-2">
+          <legend className="text-xl font-semibold">
+            {mode === 'intake' ? 'Add a delivery from a supplier' : 'Make a recipe'}
+          </legend>
+          {mode === 'intake' ? (
+            <>
+              {fields({
+                supplier: 'Supplier name',
+                supplierLot: 'Batch number on the delivery',
+                country: 'Country code (e.g. GH)',
+                weight: 'How much arrived? (kg)',
+                evidenceReference: 'Delivery note or supplier document number',
+              })}
+              <label className="block">
+                Ingredient name
+                <input
+                  name="ingredient"
+                  className="form-input"
+                  required
+                  placeholder="e.g. Ginger"
+                  defaultValue={initialIngredient}
+                />
+              </label>
+              <details className="rounded border border-border p-3">
+                <summary>Farm details and field records</summary>
                 <label className="block">
-                  Ingredient name
-                  <input
-                    name="ingredient"
-                    className="form-input"
-                    required
-                    defaultValue={initialIngredient}
-                  />
+                  <input type="checkbox" name="plotRequired" defaultChecked /> This ingredient needs
+                  field records
                 </label>
-                <details className="rounded border border-border p-3">
-                  <summary>Farm details and field records</summary>
+                <FarmPicker
+                  value={farmId}
+                  owned
+                  onChange={(farm) => {
+                    setFarmId(farm?.id ?? '');
+                    setPlots([]);
+                    setPlotCursor(null);
+                    setNextPlotCursor(null);
+                    setPlotError('');
+                  }}
+                />
+                {farmId && (
                   <label className="block">
-                    <input type="checkbox" name="plotRequired" defaultChecked /> This ingredient
-                    needs field records
+                    Field plot
+                    <select className="form-select" name="sourcePlotId" key={farmId}>
+                      <option value="">Choose the field plot</option>
+                      {plots.map((plot) => (
+                        <option key={plot.id} value={plot.id}>
+                          {plot.plot_code}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                  <FarmPicker
-                    value={farmId}
-                    owned
-                    onChange={(farm) => {
-                      setFarmId(farm?.id ?? '');
-                      setPlots([]);
-                      setPlotCursor(null);
-                      setNextPlotCursor(null);
-                      setPlotError('');
-                    }}
-                  />
-                  {farmId && (
-                    <label className="block">
-                      Field plot
-                      <select className="form-select" name="sourcePlotId" key={farmId}>
-                        <option value="">Choose the field plot</option>
-                        {plots.map((plot) => (
-                          <option key={plot.id} value={plot.id}>
-                            {plot.plot_code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {nextPlotCursor && (
-                    <button
-                      className="btn"
-                      type="button"
-                      onClick={() => setPlotCursor(nextPlotCursor)}
-                    >
-                      Load more field plots
-                    </button>
-                  )}
-                  {plotError && <p role="alert">{plotError}</p>}
-                  <details>
-                    <summary>Advanced plot evidence</summary>
-                    <label className="block">
-                      Plot evidence JSON
-                      <textarea className="form-input" name="plot" />
-                    </label>
-                  </details>
-                </details>
-              </>
-            ) : (
-              <>
-                {fields({
-                  productRef: 'Recipe number',
-                  version: 'Version (use 1 for a new recipe)',
-                  name: 'What will you make?',
-                  productCode: 'Product code',
-                  market: 'Where will you sell it?',
-                })}
-                <p>Enter ingredients in label order, starting with the heaviest.</p>
-                {Array.from({ length: recipeRows }, (_, index) => (
-                  <div className="grid gap-2 sm:grid-cols-2" key={index}>
-                    <label>
-                      Ingredient {index + 1}
-                      <input className="form-input" name="ingredientName" required />
-                    </label>
-                    <label>
-                      Weight {index + 1} (kg)
-                      <input
-                        className="form-input"
-                        name="ingredientWeight"
-                        inputMode="decimal"
-                        required
-                      />
-                    </label>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={recipeRows >= 50}
-                  onClick={() => setRecipeRows(recipeRows + 1)}
-                >
-                  Add ingredient row
-                </button>
-                {recipeRows > 2 && (
+                )}
+                {nextPlotCursor && (
                   <button
-                    type="button"
                     className="btn"
-                    onClick={() => setRecipeRows(recipeRows - 1)}
+                    type="button"
+                    onClick={() => setPlotCursor(nextPlotCursor)}
                   >
-                    Remove last row
+                    Load more field plots
                   </button>
                 )}
-              </>
-            )}
-            <label className="block">
-              Allergens (separate with commas)
-              <input name="allergens" className="form-input" />
-            </label>
-            <p className="text-xs">
-              Leave blank only if your ingredient records say there are no allergens.
-            </p>
-            <button type="submit" className="btn btn-primary">
-              {busy ? 'Saving…' : mode === 'intake' ? 'Save ingredient receipt' : 'Save recipe'}
-            </button>
-            <button type="button" className="btn ml-2" onClick={() => setMode(undefined)}>
-              Cancel
-            </button>
-          </fieldset>
-        </form>
-      )}
+                {plotError && <p role="alert">{plotError}</p>}
+                <details>
+                  <summary>Advanced plot evidence</summary>
+                  <label className="block">
+                    Plot evidence JSON
+                    <textarea
+                      className="form-input"
+                      name="plot"
+                      placeholder="Paste the plot evidence JSON object, including its geometry."
+                    />
+                  </label>
+                </details>
+              </details>
+            </>
+          ) : (
+            <>
+              {fields({
+                productRef: 'Recipe number',
+                version: 'Version (use 1 for a new recipe)',
+                name: 'What will you make?',
+                productCode: 'Product code',
+                market: 'Where will you sell it?',
+              })}
+              <p>Enter ingredients in label order, starting with the heaviest.</p>
+              {Array.from({ length: recipeRows }, (_, index) => (
+                <div className="grid gap-2 sm:grid-cols-2" key={index}>
+                  <label>
+                    Ingredient {index + 1}
+                    <input
+                      className="form-input"
+                      name="ingredientName"
+                      placeholder="e.g. Ginger"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Weight {index + 1} (kg)
+                    <input
+                      className="form-input"
+                      name="ingredientWeight"
+                      placeholder="e.g. 2.5"
+                      inputMode="decimal"
+                      required
+                    />
+                  </label>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn"
+                disabled={recipeRows >= 50}
+                onClick={() => setRecipeRows(recipeRows + 1)}
+              >
+                Add ingredient row
+              </button>
+              {recipeRows > 2 && (
+                <button type="button" className="btn" onClick={() => setRecipeRows(recipeRows - 1)}>
+                  Remove last row
+                </button>
+              )}
+            </>
+          )}
+          <label className="block">
+            Allergens (separate with commas)
+            <input name="allergens" className="form-input" placeholder="e.g. Milk, Soy" />
+          </label>
+          <p className="text-xs">
+            Leave blank only if your ingredient records say there are no allergens.
+          </p>
+          <button type="submit" className="btn btn-primary">
+            {busy ? 'Saving…' : mode === 'intake' ? 'Save ingredient receipt' : 'Save recipe'}
+          </button>
+          <button type="button" className="btn ml-2" onClick={onNext}>
+            Cancel
+          </button>
+        </fieldset>
+      </form>
     </div>
   );
 }
@@ -341,7 +340,7 @@ export function FinishedRelease({ batchId, canRelease }: { batchId: string; canR
         labelVersion: get('labelVersion'),
         labelProductRef: get('labelProductRef'),
         packageReference: get('packageReference'),
-        packSize: get('packSize'),
+        packSize: `${get('packWeight')} ${get('packUnit')}`,
         bestBefore: get('bestBefore') || undefined,
         note: get('note'),
         ingredients: list(get('ingredients')),
@@ -370,7 +369,12 @@ export function FinishedRelease({ batchId, canRelease }: { batchId: string; canR
         Expected label allergens: {record.specification.allergens.join(', ') || 'None declared'}
       </p>
       {record.released_at ? (
-        <p>Released · Label {record.packing?.labelVersion}</p>
+        <div>
+          <p>Released · Label {record.packing?.labelVersion}</p>
+          <Link className="btn mt-2" to={`/recalls?batch=${encodeURIComponent(batchId)}`}>
+            Trace this batch
+          </Link>
+        </div>
       ) : (
         <>
           <p>Awaiting package and label review.</p>
@@ -381,17 +385,41 @@ export function FinishedRelease({ batchId, canRelease }: { batchId: string; canR
                   labelVersion: 'Actual label version',
                   labelProductRef: 'Product reference on label',
                   packageReference: 'Packaging reference',
-                  packSize: 'Pack size',
                   ingredients: 'Actual label ingredients, in order',
                   note: 'Review note',
                 })}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    Weight per pack
+                    <input
+                      name="packWeight"
+                      className="form-input"
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      placeholder="e.g. 12"
+                      required
+                    />
+                  </label>
+                  <label className="block">
+                    Unit
+                    <select name="packUnit" className="form-select">
+                      <option value="kg">kg</option>
+                      <option value="g">g</option>
+                    </select>
+                  </label>
+                  <p className="col-span-2 text-sm text-muted">
+                    Enter the weight of one pack. For a single 12 kg pack, enter 12 and choose kg.
+                  </p>
+                </div>
                 <label className="block">
                   Actual label allergens, comma separated
-                  <input className="form-input" name="allergens" />
+                  <input className="form-input" name="allergens" placeholder="e.g. Milk, Soy" />
                 </label>
                 <label className="block">
                   Best-before date, if applicable
                   <input type="date" className="form-input" name="bestBefore" />
+                  <span className="text-sm text-muted">Use the date on the pack.</span>
                 </label>
                 <button className="btn btn-primary" type="submit">
                   {busy ? 'Reviewing…' : 'Release finished batch'}

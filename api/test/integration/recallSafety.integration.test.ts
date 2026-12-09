@@ -97,6 +97,11 @@ describe('bounded trace lot selector', () => {
       expect(first.status).toBe(200);
       expect(first.body.items).toHaveLength(100);
       expect(first.body.hasMore).toBe(true);
+      const production = await get({ search: prefix, kind: 'production', limit: '100' });
+      expect(production.status).toBe(200);
+      expect(production.body.items).toHaveLength(100);
+      expect((await get({ search: prefix, kind: 'source' })).body.items).toEqual([]);
+      expect((await get({ search: prefix, kind: 'source', cursor: production.body.nextCursor })).status).toBe(400);
       // Measure the actual PostgreSQL plan against 2,501 permitted records.
       // Assertion is structural, not a hardware-dependent wall-clock threshold.
       await withTraceRead(async execute => {

@@ -7,7 +7,7 @@ import { config } from '../config/env';
 import logger from '../logger';
 import { brandedEmail } from './emailBranding';
 
-export type IdentityEmailCategory = 'email_verification' | 'invitation' | 'password_reset' | 'recall' | 'payment_reminder' | 'operations_alert' | 'fee_statement';
+export type IdentityEmailCategory = 'email_verification' | 'invitation' | 'password_reset' | 'recall' | 'payment_reminder' | 'operations_alert' | 'fee_statement' | 'admin_task';
 
 export type EmailMessage = Readonly<{
   to: string | readonly string[];

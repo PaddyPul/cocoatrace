@@ -42,7 +42,11 @@ export default function BatchesPage() {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
   const [activity, setActivity] = useState('');
-  const page = useCatalogPage(batchesApi.page, { search, ...(activity ? { activity } : {}) });
+  const [farmName, setFarmName] = useState('');
+  const [plot, setPlot] = useState('');
+  const [crop, setCrop] = useState('');
+  const [sort, setSort] = useState('newest');
+  const page = useCatalogPage(batchesApi.page, { search, activity, farmName, plot, crop, sort });
   const { items: data, loading, error, refresh: refetch } = page;
   const batches = data as Batch[];
   const filtered = batches;
@@ -271,6 +275,52 @@ export default function BatchesPage() {
               + Create Batch
             </button>
           )}
+        </div>
+        <div className="mb-3 flex flex-wrap gap-3">
+          <label>
+            Farm
+            <input
+              className="form-input"
+              maxLength={80}
+              value={farmName}
+              onChange={(event) => setFarmName(event.target.value)}
+              placeholder="e.g. Akwapim Spice Farm"
+            />
+          </label>
+          <label>
+            Field plot
+            <input
+              className="form-input"
+              maxLength={80}
+              value={plot}
+              onChange={(event) => setPlot(event.target.value)}
+              placeholder="e.g. GIN-PLOT-B"
+            />
+          </label>
+          <label>
+            Crop
+            <input
+              className="form-input"
+              maxLength={80}
+              value={crop}
+              onChange={(event) => setCrop(event.target.value)}
+              placeholder="e.g. Ginger"
+            />
+          </label>
+          <label>
+            Sort batches
+            <select
+              className="form-select"
+              aria-label="Sort batches"
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="heaviest">Heaviest first</option>
+              <option value="lightest">Lightest first</option>
+            </select>
+          </label>
         </div>
         {loading ? (
           <SkeletonTable rows={5} cols={7} />

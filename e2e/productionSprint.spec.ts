@@ -60,9 +60,18 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
                   batchId: 'cocoa-batch',
                   source: 'Beposo',
                   crop: 'cocoa',
-                  quantityKg: 80,
+                  quantityKg: 60,
                   plotCode: 'BEPO-COCOA-01',
                   needsHarvestDeclaration: true,
+                },
+                {
+                  id: 'cocoa-b',
+                  batchId: 'cocoa-batch-b',
+                  source: 'Beposo',
+                  crop: 'cocoa',
+                  quantityKg: 20,
+                  ingredient: 'Cocoa',
+                  plotCode: 'BEPO-COCOA-02',
                 },
                 {
                   id: 'walnut',
@@ -96,7 +105,7 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
   await expect(page.getByRole('dialog', { name: 'Record production' })).toHaveCount(0);
   await expect(
     page.getByRole('navigation', { name: 'Production sections' }).getByRole('button'),
-  ).toHaveText(['Overview', 'Recipes', 'Ingredients', 'Record batch']);
+  ).toHaveText(['Overview', 'Recipes', 'Record batch']);
   await page.getByRole('button', { name: 'Start with a recipe' }).click();
   await expect(page.getByRole('button', { name: 'Recipes', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -104,12 +113,14 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
   );
   await page.getByRole('button', { name: 'Cocoa walnut blend · version 1' }).click();
   await page.getByRole('button', { name: 'Next · choose ingredient lots' }).click();
-  await expect(page.getByText('Cocoa · 80 kg required')).toBeVisible();
-  await expect(page.getByText('Walnut pieces · 20 kg required')).toBeVisible();
-  await page.getByLabel('Existing lot').nth(0).selectOption('cocoa');
-  await page.getByLabel('Existing lot').nth(1).selectOption('walnut');
-  await page.getByRole('button', { name: 'Next · record batch' }).click();
-  await expect(page.getByLabel('What are you making?')).toHaveValue('recipe');
+  await page.getByLabel('Planned total ingredient weight (kg)').fill('50');
+  await expect(page.getByText('Cocoa · 0 kg selected · 40 kg target')).toBeVisible();
+  await expect(page.getByText('Walnut pieces · 0 kg selected · 10 kg target')).toBeVisible();
+  await page.getByLabel('Planned total ingredient weight (kg)').clear();
+  const picker = page.getByLabel('Choose an ingredient to add');
+  await picker.selectOption('cocoa');
+  await picker.selectOption('cocoa-b');
+  await picker.selectOption('walnut');
   await page.getByLabel('Name in the recipe').fill('Cocoa');
   await page.getByRole('checkbox', { name: 'I checked the ingredient', exact: false }).check();
   await page.getByRole('button', { name: 'Next · check weights' }).click();
@@ -139,7 +150,8 @@ test('supplier records a balanced blend from the full-page workspace', async ({ 
       outputGrams: 100000,
       lossGrams: 0,
       inputs: [
-        { holdingId: 'cocoa', grams: 80000, harvestDeclaration: { name: 'Cocoa', allergens: [] } },
+        { holdingId: 'cocoa', grams: 60000, harvestDeclaration: { name: 'Cocoa', allergens: [] } },
+        { holdingId: 'cocoa-b', grams: 20000 },
         { holdingId: 'walnut', grams: 20000 },
       ],
     }),

@@ -82,6 +82,8 @@ export type AppConfig = Readonly<{
   evidenceScannerPort: number;
   evidenceScannerTimeoutMs: number;
   evidenceScannerRetries: number;
+  adminTaskEmailEnabled: boolean;
+  adminTaskEmailRecipients: readonly string[];
   operationsAlertsEnabled: boolean;
   operationsAlertRecipientUserIds: string[];
   invitationDeliveryKey?: string;
@@ -170,6 +172,17 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
       EVIDENCE_SCANNER_PORT: z.coerce.number().int().min(1).max(65_535).default(3310),
       EVIDENCE_SCANNER_TIMEOUT_MS: z.coerce.number().int().min(500).max(120_000).default(15_000),
       EVIDENCE_SCANNER_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+      ADMIN_TASK_EMAIL_ENABLED: booleanValue.default(false),
+      ADMIN_TASK_EMAIL_RECIPIENTS: z.preprocess(
+        (value) =>
+          typeof value === 'string'
+            ? value
+                .split(',')
+                .map((email) => email.trim().toLowerCase())
+                .filter(Boolean)
+            : value,
+        z.array(z.string().email()).max(10).default([]),
+      ),
       OPERATIONS_ALERTS_ENABLED: booleanValue.default(false),
       OPERATIONS_ALERT_RECIPIENT_USER_IDS: z.preprocess(
         (value) =>
@@ -396,6 +409,12 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
           message: 'is required when EVIDENCE_SCANNER_DRIVER is clamav',
         });
       }
+      if (values.ADMIN_TASK_EMAIL_ENABLED && (values.EMAIL_DRIVER !== 'smtp' || values.DEMO_MODE))
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_TASK_EMAIL_ENABLED'],
+          message: 'requires SMTP and must be disabled for synthetic demos',
+        });
       if (values.OPERATIONS_ALERTS_ENABLED) {
         if (values.EMAIL_DRIVER !== 'smtp')
           context.addIssue({
@@ -540,6 +559,8 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
     evidenceScannerPort: values.EVIDENCE_SCANNER_PORT,
     evidenceScannerTimeoutMs: values.EVIDENCE_SCANNER_TIMEOUT_MS,
     evidenceScannerRetries: values.EVIDENCE_SCANNER_RETRIES,
+    adminTaskEmailEnabled: values.ADMIN_TASK_EMAIL_ENABLED,
+    adminTaskEmailRecipients: values.ADMIN_TASK_EMAIL_RECIPIENTS,
     operationsAlertsEnabled: values.OPERATIONS_ALERTS_ENABLED,
     operationsAlertRecipientUserIds: values.OPERATIONS_ALERT_RECIPIENT_USER_IDS,
     invitationDeliveryKey: values.INVITATION_DELIVERY_KEY,

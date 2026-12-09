@@ -9,9 +9,11 @@ import { runCleanupBatch } from '../evidenceCleanup/worker';
 import { enqueueOverdueReminders, processPaymentReminderEmails } from '../payments/reminders';
 import { processFeeStatementEmails } from '../feeStatementDelivery/service';
 import { processRecallEmails } from '../recall/notifications';
+import { processAdminTaskEmails } from './adminTaskEmail';
 import { jobErrorCode, runTrackedJob, type Job } from './jobs';
 
 const jobs: Job[] = [
+  { name: 'admin_task_email', run: () => processAdminTaskEmails() },
   { name: 'document_presentation', run: reconcileDocumentSets },
   {
     name: 'invitation_email',

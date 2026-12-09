@@ -66,11 +66,13 @@ export default function Sidebar({
   onNavigate,
   className = '',
   offerCount = null,
+  unreadCount = 0,
 }: {
   currentPage: string;
   onNavigate: () => void;
   className?: string;
   offerCount?: number | null;
+  unreadCount?: number;
 }) {
   const { user, logout, onboarding, refreshOnboarding } = useAuthCtx();
   const { t } = useLanguage();
@@ -100,11 +102,12 @@ export default function Sidebar({
   const renderItem = (item: NavigationItem, primary = false, utility = false) => {
     const Icon = navigationIcons[item.icon] || Home;
     const selected = !primary && isActive(item);
+    const showUnread = item.id === 'notifications' && unreadCount > 0;
     const badge = item.id === 'offers' && offerCount !== null && offerCount > 0;
     return (
       <button
         key={item.id}
-        aria-label={t(item.label)}
+        aria-label={showUnread ? `${t(item.label)}, ${unreadCount} unread` : t(item.label)}
         aria-current={selected ? 'page' : undefined}
         aria-describedby={
           badge ? `offer-count-${className.includes('w-') ? 'desktop' : 'mobile'}` : undefined
@@ -114,6 +117,14 @@ export default function Sidebar({
       >
         <Icon size={17} aria-hidden="true" />
         <span className={utility ? 'leading-tight' : 'flex-1'}>{t(item.label)}</span>
+        {showUnread && (
+          <span
+            aria-hidden="true"
+            className="rounded-full bg-red-700 px-2 py-0.5 font-bold text-white"
+          >
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
         {badge && (
           <>
             <span aria-hidden="true" className="rounded-full bg-emerald-300/20 px-2 py-0.5 text-xs">

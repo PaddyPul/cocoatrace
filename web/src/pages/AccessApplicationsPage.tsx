@@ -2,7 +2,7 @@ import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, Check, ClipboardCopy, ShieldCheck, X } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import {
   AccessApplication,
@@ -21,7 +21,8 @@ export default function AccessApplicationsPage() {
 }
 function AccessReview() {
   const { toast } = useToast();
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(() => (params.get('search') || '').slice(0, 100));
   const [totals, setTotals] = useState<AccessApplicationSummary | null>(null);
   const [totalsError, setTotalsError] = useState('');
   const summaryVersion = useRef(0);

@@ -63,3 +63,39 @@ it('persists private receipts, rehydrates current authority and removes ended no
     ),
   ).toBe(100);
 });
+
+it('publishes an offer change for both workspaces only after commit', async () => {
+  const offer = await createOffer(buyer, listing, {
+    quantityKg: 1,
+    pricePerKg: 10,
+    currency: 'EUR',
+    incoterm: 'CIF',
+  });
+  const listener = await pool.connect();
+  const writer = await pool.connect();
+  const scopes = new Set<string>();
+  const capture = ({ channel, payload }: { channel: string; payload?: string }) => {
+    if (channel === 'workspace_activity' && payload) scopes.add(payload);
+  };
+  listener.on('notification', capture);
+  let destroyListener = false;
+  try {
+    await listener.query('LISTEN workspace_activity');
+    await writer.query('BEGIN');
+    await writer.query("UPDATE trade_offers SET status='rejected' WHERE id=$1", [offer]);
+    await listener.query('SELECT 1');
+    expect(scopes.size).toBe(0);
+    await writer.query('COMMIT');
+    await expect
+      .poll(() => [...scopes].sort())
+      .toEqual([buyer.organizationId, owner.organizationId].sort());
+  } finally {
+    await writer.query('ROLLBACK').catch(() => {});
+    writer.release();
+    listener.removeListener('notification', capture);
+    await listener.query('UNLISTEN workspace_activity').catch(() => {
+      destroyListener = true;
+    });
+    listener.release(destroyListener);
+  }
+});

@@ -5,6 +5,12 @@ import Sidebar, { navigationIcons } from './Sidebar';
 import { navigation } from '../../navigation/model';
 import { useWorkspace } from '../../navigation/useWorkspace';
 import { offers } from '../../api';
+import { notifications } from '../../api/notifications';
+import {
+  notificationCount,
+  notificationReconcileMs,
+  notificationRefresh,
+} from '../../api/notificationRefresh';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supportLink } from '../../domains/support/context';
 import { Bell, LifeBuoy, Menu, Search, Sparkles, X } from 'lucide-react';
@@ -42,7 +48,6 @@ export default function Layout({
     let sequence = 0;
     const load = async () => {
       const request = ++sequence;
-      setOfferBadge({ key: badgeKey, count: null });
       try {
         const summary = await offers.summary();
         const fields = [
@@ -67,16 +72,89 @@ export default function Layout({
       }
     };
     void load();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') void load();
-    }, 15000);
-    window.addEventListener('focus', load);
+    window.addEventListener(notificationRefresh, load);
     return () => {
       active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', load);
+      window.removeEventListener(notificationRefresh, load);
     };
   }, [badgeKey, mode]);
+  const [noticeBadge, setNoticeBadge] = useState<{ key: string; count: number }>();
+  const unreadCount = noticeBadge?.key === badgeKey ? noticeBadge.count : 0;
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    let requestId = 0;
+    let stream: EventSource | undefined;
+    let reconnect: number | undefined;
+    let scheduled: number | undefined;
+    let retryMs = 2000;
+    const inbox = currentPage === 'notifications';
+    const update = async () => {
+      if (document.hidden) return;
+      window.dispatchEvent(new Event(notificationRefresh));
+      if (inbox) return;
+      const request = ++requestId;
+      try {
+        const { unreadCount } = await notifications.summary();
+        if (active && request === requestId) setNoticeBadge({ key: badgeKey, count: unreadCount });
+      } catch {
+        // Keep the last valid count during a transient failure.
+      }
+    };
+    const schedule = () => {
+      if (scheduled !== undefined || document.hidden) return;
+      scheduled = window.setTimeout(() => {
+        scheduled = undefined;
+        void update();
+      }, 250);
+    };
+    const acceptCount = (event: Event) => {
+      if (inbox) setNoticeBadge({ key: badgeKey, count: (event as CustomEvent<number>).detail });
+    };
+    const disconnect = () => {
+      stream?.close();
+      stream = undefined;
+      window.clearTimeout(reconnect);
+    };
+    const connect = () => {
+      if (!active || document.hidden || stream || typeof EventSource === 'undefined') return;
+      const connection = new EventSource('/api/notifications/stream');
+      stream = connection;
+      connection.addEventListener('ready', () => {
+        retryMs = 2000;
+        schedule();
+      });
+      connection.addEventListener('changed', schedule);
+      connection.onerror = () => {
+        if (stream !== connection) return;
+        disconnect();
+        reconnect = window.setTimeout(connect, retryMs);
+        retryMs = Math.min(retryMs * 2, 60000);
+      };
+    };
+    const visibilityChanged = () => {
+      if (document.hidden) disconnect();
+      else {
+        connect();
+        schedule();
+      }
+    };
+    window.addEventListener(notificationCount, acceptCount);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    window.addEventListener('focus', schedule);
+    if (!inbox) schedule();
+    connect();
+    const reconciliation = window.setInterval(schedule, notificationReconcileMs);
+    return () => {
+      active = false;
+      disconnect();
+      window.clearTimeout(scheduled);
+      window.clearInterval(reconciliation);
+      window.removeEventListener(notificationCount, acceptCount);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      window.removeEventListener('focus', schedule);
+    };
+  }, [badgeKey, currentPage]);
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -186,6 +264,7 @@ export default function Layout({
       <div className="hidden lg:flex">
         <Sidebar
           offerCount={offerCount}
+          unreadCount={unreadCount}
           currentPage={currentPage}
           onNavigate={() => setSidebarOpen(false)}
           className="w-[272px] border-r border-white/10"
@@ -204,6 +283,7 @@ export default function Layout({
         >
           <Sidebar
             offerCount={offerCount}
+            unreadCount={unreadCount}
             currentPage={currentPage}
             onNavigate={() => setSidebarOpen(false)}
             className="h-full"
@@ -233,11 +313,23 @@ export default function Layout({
           </div>
           <LanguageSelector />
           <button
-            className="btn btn-sm"
-            aria-label={t('shell.notifications')}
+            className="btn btn-sm relative"
+            aria-label={
+              unreadCount
+                ? `${t('shell.notifications')}, ${unreadCount} unread`
+                : t('shell.notifications')
+            }
             onClick={() => navigate('/notifications')}
           >
             <Bell size={16} />
+            {!!unreadCount && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 -top-1.5 rounded-full bg-red-700 px-1.5 text-[10px] font-bold text-white"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
           <button
             className="btn btn-sm"
