@@ -20,6 +20,9 @@ export const listings = {
     pricePerKg: number;
     currency?: string;
     incoterm?: string;
+    additionalIncoterms?: string[];
+    originCountry?: string;
+    destinationCountry?: string;
     originLocation: string;
     destinationLocation: string;
   }) => api<import('../types').Listing>('POST', '/listings', data),
@@ -150,7 +153,13 @@ export const offers = {
   list: () => api<import('../types').Offer[]>('GET', '/offers'),
   create: (
     listingId: string,
-    data: { quantityKg: number; offeredPricePerKg: number; currency?: string; validUntil?: string },
+    data: {
+      quantityKg: number;
+      offeredPricePerKg: number;
+      currency?: string;
+      validUntil?: string;
+      incoterm?: string;
+    },
   ) => api('POST', `/listings/${listingId}/offers`, data),
   accept: (offerId: string, feeRateBps?: number) =>
     api<any>('POST', `/offers/${offerId}/accept`, { feeRateBps }),

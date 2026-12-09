@@ -20,7 +20,7 @@ export async function loadTradeActions(
   const [offers, deals] = await Promise.all([
     !contractId && has(actor.permissions, 'offer.respond', 'offer.create')
       ? execute(
-          `SELECT o.id,o.status,o.buyer_organization_id,l.seller_organization_id,b.name buyer_name,s.name seller_name
+          `SELECT o.id,o.created_at AS occurred_at,o.status,o.buyer_organization_id,l.seller_organization_id,b.name buyer_name,s.name seller_name
       FROM trade_offers o JOIN listings l ON l.id=o.listing_id JOIN organizations b ON b.id=o.buyer_organization_id JOIN organizations s ON s.id=l.seller_organization_id
       WHERE o.status='pending' AND (o.buyer_organization_id=$1 OR l.seller_organization_id=$1)${bound}`,
           [organizationId],
@@ -28,13 +28,13 @@ export async function loadTradeActions(
       : Promise.resolve({ rows: [] }),
     has(actor.permissions, 'contract.read')
       ? execute(
-          `SELECT TRUE facts_loaded,fee.status fee_status,fee.policy_version fee_policy_version,(ft.terms_accepted_at IS NOT NULL) fee_terms_accepted,(ft.credit_until>NOW()) fee_credit_active,fee.payer_organization_id fee_payer_organization_id,fee.amount_total fee_amount,EXISTS(SELECT 1 FROM platform_fee_submissions fs WHERE fs.fee_id=fee.id AND fs.status='submitted') fee_payment_submitted,c.incoterm,c.id,c.status,c.seller_organization_id,c.buyer_organization_id,c.payment_terms_status,c.payment_plan,c.currency,c.currency_minor_units,
+          `SELECT TRUE facts_loaded,fee.status fee_status,fee.policy_version fee_policy_version,(ft.terms_accepted_at IS NOT NULL) fee_terms_accepted,(ft.credit_until>NOW()) fee_credit_active,fee.payer_organization_id fee_payer_organization_id,fee.amount_total fee_amount,EXISTS(SELECT 1 FROM platform_fee_submissions fs WHERE fs.fee_id=fee.id AND fs.status='submitted') fee_payment_submitted,c.incoterm,c.id,c.status,GREATEST(c.created_at,c.payment_terms_confirmed_at,p.updated_at,p.settled_at,i.updated_at,fee.invoiced_at,fee.paid_at) AS occurred_at,c.seller_organization_id,c.buyer_organization_id,c.payment_terms_status,c.payment_plan,c.currency,c.currency_minor_units,
       seller.name seller_name,buyer.name buyer_name,p.id payment_request_id,p.status payment_status,p.security_status,p.amount_confirmed,p.dispatch_required_amount,p.documents_presented_at,
       EXISTS(SELECT 1 FROM payment_installments WHERE payment_request_id=p.id AND status='awaiting_trigger' AND due_trigger='documents_presented') documents_pending,
       (SELECT status FROM payment_issues WHERE payment_request_id=p.id AND status<>'resolved' LIMIT 1) payment_issue_status,
       ${activeBatchRecallSql('h.batch_id')} recall_held,
-      i.id installment_id,i.status installment_status,i.due_at installment_due_at,i.installment_type,i.amount_due,
-      sh.id shipment_id,sh.transport_coordinator_organization_id,sh.current_milestone,
+      i.id installment_id,EXISTS(SELECT 1 FROM goods_payment_instructions g WHERE g.installment_id=i.id) AS has_payment_instructions,i.status installment_status,i.due_at installment_due_at,i.installment_type,i.amount_due,
+      sh.id shipment_id,sh.transport_coordinator_organization_id,sh.current_milestone,sh.origin_country,sh.destination_country,
       (SELECT accepted_at FROM delivery_acceptances WHERE contract_id=c.id) AS delivery_accepted_at,
       (SELECT status FROM delivery_discrepancies WHERE contract_id=c.id AND status<>'resolved' LIMIT 1) AS delivery_discrepancy_status,
       (SELECT requested_by_organization_id FROM contract_cancellation_requests WHERE contract_id=c.id AND status='requested') AS cancellation_requested_by_organization_id
@@ -56,10 +56,16 @@ export async function loadTradeActions(
       503,
       'NOTICE_SCOPE_EXCEEDED',
     );
+  const timestamps = new Map(
+    [...offers.rows, ...deals.rows].map((row) => [row.id, row.occurred_at]),
+  );
   return buildTradeActions(
     contractId ? [] : (offers.rows as Parameters<typeof buildTradeActions>[0]),
     deals.rows as Parameters<typeof buildTradeActions>[1],
     organizationId,
     actor.permissions,
-  );
+  ).map((action) => ({
+    ...action,
+    occurredAt: timestamps.get(action.contractId ?? action.offerId) as Date | undefined,
+  }));
 }

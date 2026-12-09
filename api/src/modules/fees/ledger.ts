@@ -1,3 +1,4 @@
+import { config } from '../../config/env';
 import { lockFeeOrganizations, assertPlatformFinance } from '../feeEnforcement/service';
 import { decimalUnits } from '../../services/tradeMoney';
 import type { PoolClient } from 'pg';
@@ -98,6 +99,16 @@ async function submissions(client: PoolClient, f: FeeRecord, actor: FeeActor) {
     )
   ).rows;
 }
+function feeBankDetails(currency: string) {
+  const beneficiary = process.env.PLATFORM_FEE_BANK_BENEFICIARY?.trim();
+  const bank = process.env.PLATFORM_FEE_BANK_NAME?.trim();
+  const account = process.env.PLATFORM_FEE_BANK_ACCOUNT?.trim();
+  if (beneficiary && bank && account && process.env.PLATFORM_FEE_BANK_CURRENCY === currency)
+    return { beneficiary, bank, account, swift: process.env.PLATFORM_FEE_BANK_SWIFT?.trim() };
+  if (config.environment === 'demo')
+    return { beneficiary: 'BetterTrade Demo', bank: 'Synthetic Demo Bank', account: 'DEMO-000001' };
+  return null;
+}
 export async function statement(actor: FeeActor, contractId: string) {
   return inTradeTransaction(async (client) => {
     const f = await fee(client, actor, contractId);
@@ -108,6 +119,14 @@ export async function statement(actor: FeeActor, contractId: string) {
       submissions: await submissions(client, f, actor),
       statementNumber: `CT-FEE-${f.id}`,
       documentType: 'commercial_fee_statement',
+      ...(f.payer_organization_id === actor.organizationId
+        ? {
+            collectionInstructions: {
+              memo: `BT-${f.id.replaceAll('-', '').toUpperCase()}`,
+              bankDetails: feeBankDetails(f.currency),
+            },
+          }
+        : {}),
       collectionMethod: 'external_payment_reference',
       taxNotice: 'Tax treatment is not configured. This is not a tax invoice.',
     };

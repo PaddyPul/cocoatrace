@@ -37,6 +37,8 @@ export async function updateArrangement(
     trackingUrl,
     vesselName,
     containerReference,
+    originCountry,
+    destinationCountry,
     originLocation,
     destinationLocation,
     etaArrival,
@@ -78,6 +80,8 @@ export async function updateArrangement(
       etaArrival || null,
       id,
       actor.organizationId,
+      originCountry ?? null,
+      destinationCountry ?? null,
     ]);
     if (!rows[0]) {
       await client.query('ROLLBACK');

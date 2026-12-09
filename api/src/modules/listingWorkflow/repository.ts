@@ -73,7 +73,7 @@ function transactionRepository(client: PoolClient): ListingTransaction {
     async insert(actor, input) {
       return (
         await client.query<ListingRow>(
-          'INSERT INTO listings (seller_organization_id, holding_id, available_quantity_kg, price_per_kg, currency, incoterm, origin_location, destination_location) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+          'INSERT INTO listings (seller_organization_id, holding_id, available_quantity_kg, price_per_kg, currency, incoterm, origin_location, destination_location, additional_incoterms, origin_country, destination_country) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
           [
             actor.organizationId,
             input.holdingId,
@@ -83,6 +83,9 @@ function transactionRepository(client: PoolClient): ListingTransaction {
             input.incoterm,
             input.originLocation,
             input.destinationLocation,
+            [...new Set(input.additionalIncoterms)].filter((term) => term !== input.incoterm),
+            input.originCountry ?? null,
+            input.destinationCountry ?? null,
           ],
         )
       ).rows[0];

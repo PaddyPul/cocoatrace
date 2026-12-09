@@ -4252,6 +4252,25 @@
     },
     {
       "method": "POST",
+      "path": "/payment-installments/:id/instructions",
+      "source": "api/src/routes/payments.ts",
+      "guards": [
+        {
+          "kind": "session"
+        },
+        {
+          "kind": "all",
+          "permissions": [
+            "payment.request"
+          ]
+        }
+      ],
+      "entryControls": [],
+      "handler": "paymentController.publishInstructions",
+      "authentication": "session"
+    },
+    {
+      "method": "POST",
       "path": "/payment-installments/:id/reject",
       "source": "api/src/routes/payments.ts",
       "guards": [

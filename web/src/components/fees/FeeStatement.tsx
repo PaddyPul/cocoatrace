@@ -1,4 +1,5 @@
 import WorkspaceTabs, { WorkspacePanel } from '../trading/WorkspaceTabs';
+import { useLocation } from 'react-router-dom';
 import { useUnsavedChanges } from '../shared/UnsavedChanges';
 import FeeRefunds from './FeeRefunds';
 import FeeStatementDelivery from './FeeStatementDelivery';
@@ -20,10 +21,13 @@ export function downloadJson(name: string, value: unknown) {
 export default function FeeStatement({
   contractId,
   contractStatus,
+  focusAction = false,
 }: {
   contractId: string;
   contractStatus?: string;
+  focusAction?: boolean;
 }) {
+  const { hash } = useLocation();
   const { user, canDo } = useAuthCtx();
   const admin = canDo('finance.manage');
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
@@ -136,10 +140,17 @@ export default function FeeStatement({
       : f?.status === 'estimated' && canSubmit
         ? 'terms'
         : 'action');
+  useEffect(() => {
+    if (focusAction && data && hash === '#platform-fee-action') {
+      const section = document.getElementById('platform-fee-action');
+      section?.scrollIntoView({ block: 'start' });
+    }
+  }, [focusAction, data, hash]);
   return (
     <section
       aria-label="Platform fee statement"
-      className="rounded-2xl border border-border bg-surface p-5 space-y-3"
+      id={focusAction ? 'platform-fee-action' : undefined}
+      className="scroll-mt-24 rounded-2xl border border-border bg-surface p-5 space-y-3"
     >
       <h3 className="text-sm font-semibold">Platform fee statement</h3>
       <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void load()}>
@@ -256,10 +267,52 @@ export default function FeeStatement({
               {pending && (
                 <p role="status">Fee payment submitted — awaiting platform verification.</p>
               )}
+              {due && !pending && canSubmit && data.collectionInstructions && (
+                <section className="my-3 space-y-2 rounded border border-border p-4 text-sm">
+                  <h4 className="font-semibold">Platform fee bank details</h4>
+                  <p>
+                    You can share goods payment instructions before paying this fee. If the buyer
+                    walks away after you pay, request a finance review under Refunds &amp; concerns.
+                  </p>
+                  {data.collectionInstructions.bankDetails ? (
+                    <dl>
+                      <dt>Beneficiary</dt>
+                      <dd>{data.collectionInstructions.bankDetails.beneficiary}</dd>
+                      <dt>Bank</dt>
+                      <dd>{data.collectionInstructions.bankDetails.bank}</dd>
+                      <dt>Account</dt>
+                      <dd>{data.collectionInstructions.bankDetails.account}</dd>
+                      {data.collectionInstructions.bankDetails.swift && (
+                        <>
+                          <dt>SWIFT/BIC</dt>
+                          <dd>{data.collectionInstructions.bankDetails.swift}</dd>
+                        </>
+                      )}
+                    </dl>
+                  ) : (
+                    <p>
+                      Bank details for this currency are pending. Contact platform finance before
+                      sending.
+                    </p>
+                  )}
+                  <p>
+                    Memo to enter when sending:{' '}
+                    <code className="select-all break-all">{data.collectionInstructions.memo}</code>
+                  </p>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(data.collectionInstructions!.memo);
+                    }}
+                  >
+                    Copy payment memo
+                  </button>
+                </section>
+              )}
               {due && !pending && canSubmit && (
                 <div>
                   <label className="form-label" htmlFor="fee-reference">
-                    Fee payment reference
+                    Transaction reference from your bank
                   </label>
                   <input
                     id="fee-reference"

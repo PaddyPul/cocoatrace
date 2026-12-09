@@ -42,9 +42,9 @@ export async function createFulfillment(client: PoolClient, actor: TradeActor, o
   if (!coordinator) throw new AppError('Review the unsupported Incoterm before accepting this offer',409,'UNSUPPORTED_INCOTERM');
   const buyerArranges = coordinator === 'buyer';
   const shipmentRes = await client.query(`INSERT INTO shipments
-    (contract_id,transport_coordinator_organization_id,origin_port,destination_port,current_milestone,transport_mode)
-    VALUES($1,$2,$3,$4,'planning','unspecified') RETURNING *`,
-  [contract.id, buyerArranges ? offer.buyer_organization_id : actor.organizationId, offer.origin_location, offer.destination_location]);
+    (contract_id,transport_coordinator_organization_id,origin_port,destination_port,current_milestone,transport_mode,origin_country,destination_country)
+    VALUES($1,$2,$3,$4,'planning','unspecified',$5,$6) RETURNING *`,
+  [contract.id, buyerArranges ? offer.buyer_organization_id : actor.organizationId, offer.origin_location, offer.destination_location, offer.origin_country, offer.destination_country]);
   const shipment = shipmentRes.rows[0];
   await recordTradeAudit(client, actor, 'contract.create', 'sales_contract', contract.id, { offerId: offer.id, holdingId });
   await recordTradeAudit(client, actor, 'payment.prepare', 'payment_request', paymentRequest.id);

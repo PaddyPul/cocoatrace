@@ -252,6 +252,18 @@
     {
       "path": "api/src/migrations/061_qualify_recall_notification_lookup.ts",
       "sha256": "34b214faac50236498b5487120cc895e8703dd9ea9dcb93d6f0196a52da1e19f"
+    },
+    {
+      "path": "api/src/migrations/062_goods_payment_instructions.ts",
+      "sha256": "602b3ddcf64bf2784f5784b98b1b9b522d8951154d5eed28a8112a4a3ea30450"
+    },
+    {
+      "path": "api/src/migrations/063_listing_incoterm_choices.ts",
+      "sha256": "8e07dadcf51368a11b752c318f1ef179e44b556f26e912d057554a11fd861f62"
+    },
+    {
+      "path": "api/src/migrations/064_shipment_route_countries.ts",
+      "sha256": "7911b6980b740b014d4b03da98ec4123c27ca6f3f86932ab6bd6ee9480114e7d"
     }
   ]
 }

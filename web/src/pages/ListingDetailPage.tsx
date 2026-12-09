@@ -84,6 +84,7 @@ export default function ListingDetailPage() {
   const [sent, setSent] = useState(false);
   const [redirectSeconds, setRedirectSeconds] = useState<number | null>(null);
   const [offerError, setOfferError] = useState('');
+  const [offerIncoterm, setOfferIncoterm] = useState('');
   const [initialOffer, setInitialOffer] = useState({ quantity: 0, price: 0 });
   const clearOfferDraft = useUnsavedChanges(
     !sent && (quantity !== initialOffer.quantity || price !== initialOffer.price),
@@ -217,6 +218,7 @@ export default function ListingDetailPage() {
       await offers.create(listing.id, {
         quantityKg: Number(quantity),
         offeredPricePerKg: Number(price),
+        incoterm: offerIncoterm || listing.incoterm,
         currency: listing.currency,
       });
       clearOfferDraft();
@@ -355,7 +357,7 @@ export default function ListingDetailPage() {
             />
             <HeroMetric
               label="Delivery"
-              value={`${listing.incoterm} ${listing.destination_location || 'Destination not recorded'}`}
+              value={`${[listing.incoterm, ...(listing.additional_incoterms ?? [])].join(' / ')} ${listing.destination_location || 'Destination not recorded'}`}
             />
           </div>
         </div>
@@ -568,6 +570,20 @@ export default function ListingDetailPage() {
                       }}
                     />
                   </Field>
+                  {Boolean(listing.additional_incoterms?.length) && (
+                    <label className="form-label">
+                      Incoterm for this offer
+                      <select
+                        className="form-select"
+                        value={offerIncoterm || listing.incoterm}
+                        onChange={(event) => setOfferIncoterm(event.target.value)}
+                      >
+                        {[listing.incoterm, ...(listing.additional_incoterms ?? [])].map((term) => (
+                          <option key={term}>{term}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <Field label={`Price per kg (${listing.currency})`}>
                     <input
                       type="number"

@@ -1,3 +1,4 @@
+import { publishPaymentInstructions } from '../../src/modules/payments/instructions';
 import * as audit from '../../src/services/audit';
 import { automaticallyPresentDocuments } from '../../src/modules/payments/documentsAndSecurity';
 import { expectIdenticalNotFound } from './support/errorAssertions';
@@ -111,6 +112,38 @@ describe('payment plans, protected documents and atomic retries', () => {
     p = await state(d);
     for (const installment of p.installments) expect((await post(`/payment-installments/${installment.id}/confirm`, seller)).status).toBe(200);
     await assertCompleted(d);
+  });
+
+  nativeIt('scopes instructions and binds a payment to the current destination version', async () => {
+    const d = await deal('pay_before_dispatch');
+    const id = (await state(d)).installments[0].id;
+    const sellerIdentity = { id: seller.userId, organizationId: seller.organizationId };
+    const details = {
+      method: 'mobile_money' as const,
+      beneficiary: 'Demo Seller', country: 'GH', provider: 'Demo Wallet',
+      mobile: '+233200000001', memo: 'DEMO-TRANSFER', charges: 'shared' as const,
+    };
+    const publishPath = `/payment-installments/${id}/instructions`;
+    expect((await post(publishPath, seller, details)).status).toBe(403);
+    await expect(publishPaymentInstructions(
+      { id: outsider.userId, organizationId: outsider.organizationId }, id, details,
+    )).rejects.toMatchObject({ statusCode: 404 });
+
+    const first = await publishPaymentInstructions(sellerIdentity, id, details);
+    expect((await state(d)).installments[0].payment_instruction).toMatchObject({ id: first.id, details });
+    expect((await get(`/payment-requests/${d.paymentId}`, outsider)).status).toBe(404);
+    const replacement = await publishPaymentInstructions(sellerIdentity, id, {
+      ...details, mobile: '+233200000002',
+    });
+    expect(replacement.version).toBe(2);
+    const submitPath = `/payment-installments/${id}/submit`;
+    const transactionReference = `MOMO-${id}`;
+    expect((await post(submitPath, buyer, { transactionReference, instructionId: first.id })).status).toBe(409);
+    expect((await post(submitPath, buyer, { transactionReference })).status).toBe(409);
+    expect((await post(submitPath, buyer, { transactionReference, instructionId: replacement.id })).status).toBe(200);
+    await expect(publishPaymentInstructions(sellerIdentity, id, details)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await post(`/payment-installments/${id}/confirm`, seller)).status).toBe(200);
+    expect((await state(d)).installments[0].payment_instruction.id).toBe(replacement.id);
   });
 
   it('blocks physical pickup and handover as well as loaded/departed before verified cash', async () => {

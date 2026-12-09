@@ -149,6 +149,27 @@ export function commercialActions({
     return actions;
   }
   if (deal.installment_status === 'due') {
+    if (
+      deal.fee_policy_version === 'seller-predispatch-v3' &&
+      deal.has_payment_instructions === false
+    ) {
+      actions.push({
+        id: `deal:${deal.id}:payment-instructions`,
+        kind: seller ? 'payment' : 'waiting',
+        priority: seller ? 21 : 65,
+        requiresAction: seller,
+        title: seller ? 'Share payment instructions' : 'Waiting for supplier payment instructions',
+        description: seller
+          ? 'Provide the payment destination before the buyer sends funds.'
+          : 'The supplier needs to share bank or mobile money details for this installment.',
+        actionLabel: seller ? 'Open payment schedule' : 'View payment schedule',
+        actionPath: payment,
+        contractId: deal.id,
+        operation: 'view',
+      });
+      return actions;
+    }
+
     const paymentDueState =
       installmentDueState({ status: 'due', due_at: deal.installment_due_at }) === 'overdue'
         ? 'overdue'
@@ -163,8 +184,13 @@ export function commercialActions({
       description: buyer
         ? `${money(deal.amount_due, deal.currency, deal.currency_minor_units)} is due for the ${pretty(deal.installment_type || 'payment')}.`
         : `${deal.buyer_name} must submit the due ${pretty(deal.installment_type || 'payment')}.`,
-      actionLabel: buyer ? 'Submit payment' : 'View deal',
-      actionPath: room,
+      actionLabel:
+        buyer && deal.has_payment_instructions
+          ? 'Review payment instructions'
+          : buyer
+            ? 'Submit payment'
+            : 'View deal',
+      actionPath: buyer && deal.has_payment_instructions ? payment : room,
       contractId: deal.id,
     });
     return actions;

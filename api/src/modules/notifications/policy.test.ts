@@ -22,11 +22,16 @@ describe('current notification identity and paging', () => {
     );
     expect(notice(action).responsibleParty).toBe('you');
   });
+  it('accepts the trade documents destination', () => {
+    const actionPath = '/contracts/11111111-1111-4111-8111-111111111111?tab=documents';
+    expect(notice({ ...action, actionPath }).actionPath).toBe(actionPath);
+  });
   it('rejects external or protocol relative paths', () => {
     for (const actionPath of [
       'https://evil.test',
       '//evil.test',
       '/offers?tab=received&redirect=evil',
+      '/contracts/11111111-1111-4111-8111-111111111111?tab=documents&redirect=evil',
     ])
       expect(() => notice({ ...action, actionPath })).toThrow();
   });

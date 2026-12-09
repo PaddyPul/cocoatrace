@@ -44,7 +44,12 @@ async function snapshot(client: PoolClient, actor: AuthenticatedActor) {
     ).rows.map((row) => row.fingerprint),
   );
   return notices
-    .sort((a, b) => a.fingerprint.localeCompare(b.fingerprint))
+    .sort(
+      (a, b) =>
+        (Date.parse(String(b.occurredAt ?? '')) || 0) -
+          (Date.parse(String(a.occurredAt ?? '')) || 0) ||
+        a.fingerprint.localeCompare(b.fingerprint),
+    )
     .map((item) => ({ ...item, read: receipts.has(item.fingerprint) }));
 }
 export async function notificationFeed(

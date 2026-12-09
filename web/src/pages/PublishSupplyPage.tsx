@@ -1,3 +1,4 @@
+import RouteCountrySelect from '../components/shared/RouteCountrySelect';
 import { incoterms } from '../domains/marketplace/incoterms';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useCatalogPage } from '../components/catalog/useCatalogPage';
@@ -25,7 +26,10 @@ export default function PublishSupplyPage() {
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState('EUR');
   const [incoterm, setIncoterm] = useState('CIF');
+  const [additionalTerms, setAdditionalTerms] = useState<string[]>([]);
   const [destination, setDestination] = useState('');
+  const [originCountry, setOriginCountry] = useState('');
+  const [destinationCountry, setDestinationCountry] = useState('');
   const [edited, setEdited] = useState(false);
   const clearUnsaved = useUnsavedChanges(edited, 'Publish supply');
   const discard = useDiscardChanges(edited);
@@ -35,6 +39,8 @@ export default function PublishSupplyPage() {
     setCurrency('EUR');
     setIncoterm('CIF');
     setDestination('');
+    setOriginCountry('');
+    setDestinationCountry('');
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +78,10 @@ export default function PublishSupplyPage() {
       setError('Enter a delivery destination.');
       return;
     }
+    if (!originCountry || !destinationCountry) {
+      setError('Choose the shipment origin and destination countries.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -81,9 +91,12 @@ export default function PublishSupplyPage() {
         pricePerKg,
         currency,
         incoterm,
+        additionalIncoterms: additionalTerms.filter((term) => term !== incoterm),
         originLocation:
           holding.warehouse_location || holding.source_region || holding.source_country || '',
         destinationLocation: destination.trim(),
+        originCountry,
+        destinationCountry,
       });
       toast('success', 'Supply published to matched buyers.');
       setEdited(false);
@@ -264,7 +277,7 @@ export default function PublishSupplyPage() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Incoterm">
+                <Field label="Preferred Incoterm">
                   <select
                     className="form-select"
                     value={incoterm}
@@ -275,6 +288,38 @@ export default function PublishSupplyPage() {
                     ))}
                   </select>
                 </Field>
+                <fieldset className="space-y-2">
+                  <legend className="form-label">Other Incoterms you accept</legend>
+                  <div className="flex flex-wrap gap-3">
+                    {incoterms
+                      .filter((term) => term !== incoterm)
+                      .map((term) => (
+                        <label key={term} className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={additionalTerms.includes(term)}
+                            onChange={(event) => {
+                              const checked = event.target.checked;
+                              setAdditionalTerms((terms) =>
+                                checked ? [...terms, term] : terms.filter((item) => item !== term),
+                              );
+                            }}
+                          />{' '}
+                          {term}
+                        </label>
+                      ))}
+                  </div>
+                </fieldset>
+                <RouteCountrySelect
+                  label="Shipment origin country"
+                  value={originCountry}
+                  onChange={setOriginCountry}
+                />
+                <RouteCountrySelect
+                  label="Shipment destination country"
+                  value={destinationCountry}
+                  onChange={setDestinationCountry}
+                />
                 <Field label="Destination">
                   <input
                     className="form-input"

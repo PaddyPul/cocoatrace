@@ -1,3 +1,4 @@
+import PaymentInstructions from '../components/payments/PaymentInstructions';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import PlatformRoleNotice from '../components/shared/PlatformRoleNotice';
 import { useUnsavedChanges } from '../components/shared/UnsavedChanges';
@@ -29,6 +30,7 @@ export default function PaymentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [readAttempt, setReadAttempt] = useState(0);
+  const [reviewedInstructions, setReviewedInstructions] = useState<Record<string, string>>({});
   const [reference, setReference] = useState('');
   const [proofs, setProofs] = useState<Record<string, string | undefined>>({});
   const [provider, setProvider] = useState('');
@@ -53,6 +55,10 @@ export default function PaymentDetailPage() {
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, [refresh, readAttempt]);
+  useEffect(() => {
+    if (!loading && window.location.hash === '#payment-schedule')
+      document.getElementById('payment-schedule')?.scrollIntoView({ block: 'start' });
+  }, [loading]);
   const act = async (name: string, action: () => Promise<unknown>, message: string) => {
     setBusy(name);
     try {
@@ -64,6 +70,11 @@ export default function PaymentDetailPage() {
       if (name === 'security') {
         setReference('');
         setProvider('');
+      }
+      if (name.startsWith('instructions-')) {
+        toast('success', message);
+        navigate('/dashboard');
+        return;
       }
       await refresh();
       toast('success', message);
@@ -128,7 +139,10 @@ export default function PaymentDetailPage() {
               />
               <Field label="Seller" value={p.seller_name} icon={<Building2 size={14} />} />
               <Field label="Buyer" value={p.buyer_name} icon={<User size={14} />} />
-              <Field label="Protection plan" value={pretty(p.payment_plan)} />
+              <Field
+                label="Protection plan"
+                value={p.payment_terms_status === 'draft' ? 'Not proposed' : pretty(p.payment_plan)}
+              />
               <Field
                 label="Terms"
                 value={<StatusBadge domain="terms" status={p.payment_terms_status} />}
@@ -157,7 +171,9 @@ export default function PaymentDetailPage() {
           </div>
 
           <div className="bg-surface border border-border rounded p-5">
-            <h3 className="text-sm font-semibold mb-4">Payment schedule</h3>
+            <h3 id="payment-schedule" className="scroll-mt-24 text-sm font-semibold mb-4">
+              Payment schedule
+            </h3>
             <div className="space-y-3">
               {installments.map((item: any) => (
                 <div key={item.id} className="border border-border rounded p-4">
@@ -175,6 +191,50 @@ export default function PaymentDetailPage() {
                       <StatusBadge domain="payment" status={item.status} />
                     </div>
                   </div>
+                  {isSeller && p.fee_terms_required && p.payment_terms_status === 'agreed' && (
+                    <button
+                      className="btn mt-2"
+                      onClick={() =>
+                        navigate(`/deal-room/${p.contract_id}?tab=fees#platform-fee-action`)
+                      }
+                    >
+                      Review platform fee terms before sharing payment instructions
+                    </button>
+                  )}
+                  <PaymentInstructions
+                    key={item.payment_instruction?.id ?? item.id}
+                    instruction={item.payment_instruction}
+                    editable={
+                      !held &&
+                      !p.fee_terms_required &&
+                      isSeller &&
+                      p.payment_terms_status === 'agreed' &&
+                      ['awaiting_trigger', 'due'].includes(item.status)
+                    }
+                    disabled={Boolean(busy)}
+                    onPublish={(details) =>
+                      void act(
+                        `instructions-${item.id}`,
+                        () => payments.publishInstructions(item.id, details),
+                        'Payment instructions published',
+                      )
+                    }
+                  />
+                  {!held && isBuyer && item.status === 'due' && item.payment_instruction && (
+                    <label className="mt-2 flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={reviewedInstructions[item.id] === item.payment_instruction.id}
+                        onChange={(event) =>
+                          setReviewedInstructions((current) => ({
+                            ...current,
+                            [item.id]: event.target.checked ? item.payment_instruction.id : '',
+                          }))
+                        }
+                      />
+                      I reviewed these payment details and the amount due.
+                    </label>
+                  )}
                   {item.payment_reference_external && (
                     <div className="mt-2 text-[11px] font-mono">
                       Reference: {item.payment_reference_external}
@@ -198,20 +258,29 @@ export default function PaymentDetailPage() {
                       Download payment proof
                     </button>
                   )}
-                  {!held && isBuyer && item.status === 'due' && p.payment_evidence_required && (
-                    <PaymentProof
-                      contractId={p.contract_id}
-                      disabled={Boolean(busy)}
-                      onUploaded={(proof) =>
-                        setProofs((current) => ({ ...current, [item.id]: proof }))
-                      }
-                    />
+                  {!held && isBuyer && item.status === 'due' && !item.payment_instruction && (
+                    <p className="mt-2 text-sm" role="status">
+                      Waiting for the supplier to share payment instructions.
+                    </p>
                   )}
-                  {!held && isBuyer && item.status === 'due' && (
+                  {!held &&
+                    isBuyer &&
+                    item.status === 'due' &&
+                    item.payment_instruction &&
+                    p.payment_evidence_required && (
+                      <PaymentProof
+                        contractId={p.contract_id}
+                        disabled={Boolean(busy)}
+                        onUploaded={(proof) =>
+                          setProofs((current) => ({ ...current, [item.id]: proof }))
+                        }
+                      />
+                    )}
+                  {!held && isBuyer && item.status === 'due' && item.payment_instruction && (
                     <div className="mt-3 flex gap-2">
                       <input
                         className="form-input"
-                        placeholder="Bank transaction reference"
+                        placeholder="Transaction reference from your bank or provider"
                         value={reference}
                         onChange={(e) => setReference(e.target.value)}
                       />
@@ -220,12 +289,20 @@ export default function PaymentDetailPage() {
                         disabled={
                           reference.trim().length < 3 ||
                           Boolean(busy) ||
+                          (item.payment_instruction &&
+                            reviewedInstructions[item.id] !== item.payment_instruction.id) ||
                           (p.payment_evidence_required && !proofs[item.id])
                         }
                         onClick={() =>
                           act(
                             `submit-${item.id}`,
-                            () => payments.submitInstallment(item.id, reference, proofs[item.id]),
+                            () =>
+                              payments.submitInstallment(
+                                item.id,
+                                reference,
+                                proofs[item.id],
+                                item.payment_instruction?.id,
+                              ),
                             'Payment submitted for seller verification',
                           )
                         }
@@ -233,6 +310,67 @@ export default function PaymentDetailPage() {
                         {busy === `submit-${item.id}` ? 'Submitting…' : 'Submit payment'}
                       </button>
                     </div>
+                  )}
+                  {!held && isSeller && item.status === 'payment_submitted' && (
+                    <details className="mt-3 text-sm">
+                      <summary className="cursor-pointer">
+                        Report a missing or different amount
+                      </summary>
+                      <form
+                        className="mt-2 grid gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const form = new FormData(event.currentTarget);
+                          const reason = `Received ${form.get('amount')} ${String(form.get('currency')).toUpperCase()}. ${String(form.get('reason')).trim()}`;
+                          void act(
+                            `dispute-${item.id}`,
+                            () =>
+                              payments.raiseIssue(p.id, {
+                                issueType: 'payment_dispute',
+                                installmentId: item.id,
+                                reason,
+                              }),
+                            'Payment discrepancy reported',
+                          );
+                        }}
+                      >
+                        <label>
+                          Amount received (enter 0 if missing)
+                          <input
+                            name="amount"
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            step="any"
+                            required
+                          />
+                        </label>
+                        <label>
+                          Currency received
+                          <input
+                            name="currency"
+                            className="form-input"
+                            defaultValue={p.currency}
+                            pattern="[A-Za-z]{3}"
+                            maxLength={3}
+                            required
+                          />
+                        </label>
+                        <label>
+                          What happened?
+                          <textarea
+                            name="reason"
+                            className="form-input"
+                            minLength={5}
+                            maxLength={800}
+                            required
+                          />
+                        </label>
+                        <button className="btn" disabled={Boolean(busy)}>
+                          Report payment discrepancy
+                        </button>
+                      </form>
+                    </details>
                   )}
                   {!held && isSeller && item.status === 'payment_submitted' && (
                     <div className="mt-3 flex gap-2">

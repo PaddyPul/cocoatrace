@@ -32,6 +32,19 @@ describe('trade currency boundary and exact contract money', () => {
       expect(amounts.total).toBe('0.51');
     }
   });
+  it('uses the offered Incoterm on the contract and preserves supply choices on the remainder', async () => {
+    const f = await fixture('GHS');
+    await query("UPDATE listings SET incoterm='FOB', additional_incoterms=ARRAY['DAP'], origin_country='GH', destination_country='GH' WHERE id=$1", [f.listing.id]);
+    const terms = { quantityKg: 1, offeredPricePerKg: 4, currency: 'GHS' };
+    await expect(createTradeOffer(f.buyer, f.listing.id, { ...terms, incoterm: 'EXW' }))
+      .rejects.toThrow('Choose an Incoterm offered on this supply');
+    const offer = await createTradeOffer(f.buyer, f.listing.id, { ...terms, incoterm: 'DAP' });
+    const accepted = await acceptTradeOffer(f.seller, offer.id);
+    expect(accepted.contract.incoterm).toBe('DAP');
+    expect(accepted.shipment).toMatchObject({ origin_country: 'GH', destination_country: 'GH' });
+    const remainder = (await query('SELECT incoterm,additional_incoterms,origin_country,destination_country FROM listings WHERE holding_id=$1 AND active', [f.holding.id])).rows[0];
+    expect(remainder).toEqual({ incoterm: 'FOB', additional_incoterms: ['DAP'], origin_country: 'GH', destination_country: 'GH' });
+  });
   it('rejects mismatched offer currency without writing an offer',async () => {
     const f=await fixture('GHS');
     await expect(createTradeOffer(f.buyer,f.listing.id,{quantityKg:1,offeredPricePerKg:4,currency:'EUR'})).rejects.toThrow('Currency differs');

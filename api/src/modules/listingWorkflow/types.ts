@@ -46,6 +46,9 @@ export interface PublishListingInput {
   pricePerKg: number;
   currency?: string;
   incoterm?: string;
+  additionalIncoterms?: string[];
+  originCountry?: string;
+  destinationCountry?: string;
   originLocation?: string;
   destinationLocation?: string;
 }

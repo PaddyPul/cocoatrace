@@ -4,6 +4,7 @@ import {
   canArrange,
   canRecord,
   coordinatorParty,
+  guidedMilestones,
   incoterms,
   milestoneOrder,
   progressPrerequisite,
@@ -140,4 +141,13 @@ describe('departure arrangement minimum', () => {
       'transport mode',
     ]);
   });
+});
+
+it('shows collection for EXW, alongside handover for FAS and unloading for DPU', () => {
+  expect(guidedMilestones('EXW')).toContain('picked_up');
+  expect(guidedMilestones('EXW')).not.toContain('port_received');
+  expect(guidedMilestones('FAS')).toEqual(expect.arrayContaining(['handed_over', 'loaded']));
+  expect(guidedMilestones('FOB')).toContain('port_received');
+  expect(guidedMilestones('DPU')).toContain('unloaded');
+  expect(guidedMilestones('DAP')).not.toContain('unloaded');
 });

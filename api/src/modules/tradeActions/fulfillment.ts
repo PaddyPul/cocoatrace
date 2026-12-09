@@ -1,7 +1,11 @@
 import { documentsCanBePresentedAt } from '../payments/documentPolicy';
 import type { ActionContext, TradeAction } from './types';
 import { dispatchDecision, type PaymentPlan } from '../../services/paymentProtection';
-import { milestoneParty, transportPermissions } from '../transport/responsibilities';
+import {
+  milestoneOrder,
+  milestoneParty,
+  transportPermissions,
+} from '../transport/responsibilities';
 import { pretty } from './labels';
 export function fulfillmentActions({
   deal,
@@ -87,29 +91,10 @@ export function fulfillmentActions({
     return actions;
   }
   const permissions = transportPermissions(deal, organizationId);
-  let next: string | undefined;
-  if (['planning', 'booked', 'requested', 'accepted'].includes(milestone))
-    next = milestone === 'planning' ? 'booked' : 'cargo_ready';
-  else if (
-    [
-      'cargo_ready',
-      'export_cleared',
-      'picked_up',
-      'warehouse_received',
-      'handed_over',
-      'port_received',
-    ].includes(milestone)
-  )
-    next =
-      deal.incoterm === 'FAS' && milestone !== 'handed_over' && milestone !== 'port_received'
-        ? 'handed_over'
-        : 'loaded';
-  else if (milestone === 'loaded') next = 'departed';
-  else if (milestone === 'departed') next = 'arrived';
-  else if (milestone === 'arrived') next = 'customs_cleared';
-  else if (milestone === 'customs_cleared')
-    next = deal.incoterm === 'DPU' ? 'unloaded' : 'delivered';
-  else if (milestone === 'unloaded') next = 'delivered';
+  const currentIndex = milestoneOrder.findIndex((step) => step === milestone);
+  const next = permissions.guidedMilestones.find(
+    (step) => milestoneOrder.findIndex((candidate) => candidate === step) > currentIndex,
+  );
   const responsible = next ? milestoneParty(deal.incoterm, next) : null;
   const actor = permissions.party !== null && permissions.party === responsible;
   const task = next ? pretty(next) : 'transport configuration review';

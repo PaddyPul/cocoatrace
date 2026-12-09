@@ -1,3 +1,4 @@
+import { paymentInstructionSchema } from '../modules/payments/instructions';
 import {listPaymentPage,summarizePayments} from '../modules/catalog/payments';
 import { Router } from 'express';
 import { requireAuth, requirePermission } from '../middleware/auth';
@@ -21,6 +22,7 @@ router.post('/payment-issues/:id/approve-resolution', requireAuth, requirePermis
 router.post('/contracts/:id/payment-requests', requireAuth, requirePermission('payment.request'), validate(createPaymentRequestSchema), paymentController.createPaymentRequest);
 router.post('/payment-requests/:id/submit-documents', requireAuth, requirePermission('payment.request'), paymentController.submitPaymentDocuments);
 router.post('/payment-requests/:id/pay', requireAuth, requirePermission('payment.confirm'), validate(payPaymentSchema), paymentController.payPaymentRequest);
+router.post('/payment-installments/:id/instructions', requireAuth, requirePermission('payment.request'), validate(resourceIdParamsSchema, 'params'), validate(paymentInstructionSchema), paymentController.publishInstructions);
 router.post('/payment-installments/:id/submit', requireAuth, requirePermission('payment.confirm'), validate(submitInstallmentSchema), paymentController.submitInstallmentPayment);
 router.post('/payment-installments/:id/confirm', requireAuth, requirePermission('payment.request'), paymentController.confirmInstallmentPayment);
 router.post('/payment-installments/:id/reject', requireAuth, requirePermission('payment.request'), validate(rejectInstallmentSchema), paymentController.rejectInstallmentPayment);

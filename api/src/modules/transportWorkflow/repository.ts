@@ -25,6 +25,8 @@ export function saveArrangement(
     eta: string | null,
     shipmentId: string,
     organizationId: string,
+    originCountry: string | null,
+    destinationCountry: string | null,
   ],
 ) {
   return client.query<ShipmentRow>(
@@ -37,6 +39,8 @@ export function saveArrangement(
        tracking_url=COALESCE($6, tracking_url),
        vessel_name=COALESCE($7, vessel_name),
        container_reference=COALESCE($8, container_reference),
+       origin_country=CASE WHEN $14::text IS NOT NULL THEN $14 WHEN $9::text IS NOT NULL AND $9 IS DISTINCT FROM origin_port THEN NULL ELSE origin_country END,
+       destination_country=CASE WHEN $15::text IS NOT NULL THEN $15 WHEN $10::text IS NOT NULL AND $10 IS DISTINCT FROM destination_port THEN NULL ELSE destination_country END,
        origin_port=COALESCE($9, origin_port),
        destination_port=COALESCE($10, destination_port),
        eta_arrival=CASE WHEN $11::date IS NULL THEN eta_arrival ELSE eta_arrival END,
