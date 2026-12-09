@@ -366,7 +366,7 @@ export default function PaymentDetailPage() {
                             required
                           />
                         </label>
-                        <button className="btn" disabled={Boolean(busy)}>
+                        <button type="submit" className="btn" disabled={Boolean(busy)}>
                           Report payment discrepancy
                         </button>
                       </form>
