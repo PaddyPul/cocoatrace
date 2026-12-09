@@ -51,7 +51,8 @@ describe('scoped keyset lot pages', () => {
     expect(sql).toContain('ml.id>$3::uuid');
     expect(sql).toContain('c.buyer_organization_id=$1');
     expect(sql).toContain('d.recipient_organization_id=$1');
-    expect(params).toEqual([org, false, null, '%_peanut', '%\\%\\_peanut%', 3]);
+    expect(sql).toContain("($7::text='' OR ml.lot_type=$7)");
+    expect(params).toEqual([org, false, null, '%_peanut', '%\\%\\_peanut%', 3, '']);
     const next = parseLotPage(
       { limit: '2', search: '%_Peanut', cursor: page.nextCursor },
       org,
