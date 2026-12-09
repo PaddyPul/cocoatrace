@@ -1545,6 +1545,19 @@
     },
     {
       "method": "GET",
+      "path": "/notifications/stream",
+      "source": "api/src/modules/notifications/routes.ts",
+      "guards": [
+        {
+          "kind": "session"
+        }
+      ],
+      "entryControls": [],
+      "handler": "notificationStream",
+      "authentication": "session"
+    },
+    {
+      "method": "GET",
       "path": "/notifications/summary",
       "source": "api/src/modules/notifications/routes.ts",
       "guards": [
