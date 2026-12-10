@@ -38,9 +38,6 @@ async function publish(page: Page, holdingId: string, quantity: string) {
   await page.getByLabel('Price per kg', { exact: true }).fill('4.25');
   await page.getByLabel('Supply currency', { exact: true }).selectOption('USD');
   await page.getByRole('combobox', { name: 'Preferred Incoterm' }).selectOption('FOB');
-  await page.getByLabel('Shipment origin country').selectOption('GH');
-  await page.getByLabel('Shipment destination country').selectOption('GH');
-  await page.getByLabel('Destination', { exact: true }).fill('Tema');
   const saved = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/listings' && r.request().method() === 'POST',
   );
@@ -58,7 +55,7 @@ async function publish(page: Page, holdingId: string, quantity: string) {
   expect(Number(record.price_per_kg)).toBe(4.25);
   expect(record.currency).toBe('USD');
   expect(record.incoterm).toBe('FOB');
-  expect(record).toMatchObject({ origin_country: 'GH', destination_country: 'GH' });
+  expect(record).toMatchObject({ destination_country: null, destination_location: '' });
   return record;
 }
 

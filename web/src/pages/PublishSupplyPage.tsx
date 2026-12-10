@@ -1,4 +1,3 @@
-import RouteCountrySelect from '../components/shared/RouteCountrySelect';
 import { incoterms } from '../domains/marketplace/incoterms';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
 import { useCatalogPage } from '../components/catalog/useCatalogPage';
@@ -27,9 +26,6 @@ export default function PublishSupplyPage() {
   const [currency, setCurrency] = useState('EUR');
   const [incoterm, setIncoterm] = useState('CIF');
   const [additionalTerms, setAdditionalTerms] = useState<string[]>([]);
-  const [destination, setDestination] = useState('');
-  const [originCountry, setOriginCountry] = useState('');
-  const [destinationCountry, setDestinationCountry] = useState('');
   const [edited, setEdited] = useState(false);
   const clearUnsaved = useUnsavedChanges(edited, 'Publish supply');
   const discard = useDiscardChanges(edited);
@@ -38,9 +34,6 @@ export default function PublishSupplyPage() {
     setPrice('');
     setCurrency('EUR');
     setIncoterm('CIF');
-    setDestination('');
-    setOriginCountry('');
-    setDestinationCountry('');
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,14 +67,6 @@ export default function PublishSupplyPage() {
       setError('Enter a price greater than zero.');
       return;
     }
-    if (!destination.trim()) {
-      setError('Enter a delivery destination.');
-      return;
-    }
-    if (!originCountry || !destinationCountry) {
-      setError('Choose the shipment origin and destination countries.');
-      return;
-    }
     setBusy(true);
     setError('');
     try {
@@ -94,9 +79,6 @@ export default function PublishSupplyPage() {
         additionalIncoterms: additionalTerms.filter((term) => term !== incoterm),
         originLocation:
           holding.warehouse_location || holding.source_region || holding.source_country || '',
-        destinationLocation: destination.trim(),
-        originCountry,
-        destinationCountry,
       });
       toast('success', 'Supply published to matched buyers.');
       setEdited(false);
@@ -310,23 +292,10 @@ export default function PublishSupplyPage() {
                       ))}
                   </div>
                 </fieldset>
-                <RouteCountrySelect
-                  label="Shipment origin country"
-                  value={originCountry}
-                  onChange={setOriginCountry}
-                />
-                <RouteCountrySelect
-                  label="Shipment destination country"
-                  value={destinationCountry}
-                  onChange={setDestinationCountry}
-                />
-                <Field label="Destination">
-                  <input
-                    className="form-input"
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                  />
-                </Field>
+                <p className="text-sm text-text-muted sm:col-span-2">
+                  This supply can receive local and overseas offers. Agree the delivery route for
+                  each trade and record it in its shipment.
+                </p>
               </div>
             </div>
           </section>
@@ -361,7 +330,7 @@ export default function PublishSupplyPage() {
                 />
                 <Proof
                   title="Commercial terms"
-                  detail={`${incoterm} ${destination} · ${currency} ${Number(price || 0).toFixed(2)}/kg`}
+                  detail={`${incoterm} · ${currency} ${Number(price || 0).toFixed(2)}/kg`}
                   ok
                 />
               </div>

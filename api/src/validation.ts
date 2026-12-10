@@ -146,7 +146,7 @@ export const createListingSchema = z.object({
   originCountry: routeCountry.optional(),
   destinationCountry: routeCountry.optional(),
   originLocation: z.string(),
-  destinationLocation: z.string(),
+  destinationLocation: z.string().default(''),
 });
 
 export const updateListingSchema = z.object({
