@@ -67,13 +67,18 @@ for (const payer of [true, false]) {
     await expect(status).toContainText('No automatic deduction or debit is made.');
     if (payer) {
       await expect(status).toContainText('Your organization must pay this fee separately.');
-      await fee.getByLabel('Fee payment reference', { exact: true }).fill('UNSENT-DRAFT');
-    } else await expect(fee.getByLabel('Fee payment reference', { exact: true })).toHaveCount(0);
+      await fee
+        .getByLabel('Transaction reference from your bank', { exact: true })
+        .fill('UNSENT-DRAFT');
+    } else
+      await expect(
+        fee.getByLabel('Transaction reference from your bank', { exact: true }),
+      ).toHaveCount(0);
     await fee.getByRole('button', { name: 'Refresh fee status', exact: true }).click();
     if (payer)
-      await expect(fee.getByLabel('Fee payment reference', { exact: true })).toHaveValue(
-        'UNSENT-DRAFT',
-      );
+      await expect(
+        fee.getByLabel('Transaction reference from your bank', { exact: true }),
+      ).toHaveValue('UNSENT-DRAFT');
     state = 'paid';
     await fee.getByRole('button', { name: 'Refresh fee status', exact: true }).click();
     await expect(status).toContainText('Platform fee collected — receipt verified');

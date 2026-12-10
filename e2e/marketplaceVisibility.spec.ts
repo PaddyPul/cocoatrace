@@ -4,7 +4,7 @@ import { test, expect, Page } from '@playwright/test';
 // Transaction and authorization guarantees remain covered by PostgreSQL tests.
 const requestBrief = { id: 'cocoa-request', buyer_organization_id: 'buyer-org', status: 'open', title: 'Cocoa sourcing brief', commodity: 'cocoa', quantity_kg: 20, incoterm: 'FOB', delivery_location: 'Tema', origin_countries: [], assurance_requirements: {} };
 function peanut(quantity: number) {
-  return { id: 'peanut-listing', crop: 'peanut', source_name: 'peanut', exact: true, seller_name: 'Supplier One', source_mode: 'direct_inventory', available_quantity_kg: quantity, price_per_kg: 10, incoterm: 'FOB', origin_location: 'Ghana', source_country: 'Ghana', organic_claim_status: 'not_claimed' };
+  return { id: 'peanut-listing', crop: 'peanut', source_name: 'Peanut inventory', seller_name: 'Supplier One', source_mode: 'direct_inventory', available_quantity_kg: quantity, price_per_kg: 10, incoterm: 'FOB', origin_location: 'Ghana', source_country: 'Ghana', organic_claim_status: 'not_claimed' };
 }
 async function mockWorkspace(page: Page, quantity: () => number) {
   await page.addInitScript(() => {
@@ -39,18 +39,18 @@ test('explicit request matching can be switched to all commodities', async ({ pa
   await page.getByRole('button', { name: 'Browse all supply', exact: true }).first().click();
   await expect(page).toHaveURL(/browse=all/);
   await expect(page.getByRole('heading', { name: 'peanut', exact: true })).toBeVisible();
-  await expect(page.getByText('Supplier One · 6 kg available', { exact: true })).toBeVisible();
+  await expect(page.getByText('Peanut inventory · Supplier One · 6 kg available', { exact: true })).toBeVisible();
 });
 
 test('returning focus refreshes remaining quantity after acceptance in another workspace', async ({ page }) => {
   let quantity = 10;
   await mockWorkspace(page, () => quantity);
   await page.goto('/marketplace');
-  await expect(page.getByText('Supplier One · 10 kg available', { exact: true })).toBeVisible();
+  await expect(page.getByText('Peanut inventory · Supplier One · 10 kg available', { exact: true })).toBeVisible();
   quantity = 6;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.getByText('Supplier One · 6 kg available', { exact: true })).toBeVisible();
-  await expect(page.getByText('Supplier One · 10 kg available', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Peanut inventory · Supplier One · 6 kg available', { exact: true })).toBeVisible();
+  await expect(page.getByText('Peanut inventory · Supplier One · 10 kg available', { exact: true })).toHaveCount(0);
 });
 
 test('published listing link ignores an old request filter without claiming an absent listing is visible', async ({ page }) => {
