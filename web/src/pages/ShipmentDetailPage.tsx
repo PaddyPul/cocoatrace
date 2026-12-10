@@ -544,26 +544,32 @@ export default function ShipmentDetailPage() {
                 value={details.trackingUrl}
                 onChange={(value) => setDetails({ ...details, trackingUrl: value })}
               />
-              <RouteCountrySelect
-                label="Shipment origin country"
-                value={details.originCountry || ''}
-                onChange={(value) => setDetails({ ...details, originCountry: value })}
-              />
-              <RouteCountrySelect
-                label="Shipment destination country"
-                value={details.destinationCountry || ''}
-                onChange={(value) => setDetails({ ...details, destinationCountry: value })}
-              />
-              <Input
-                label="Origin"
-                value={details.originLocation}
-                onChange={(value) => setDetails({ ...details, originLocation: value })}
-              />
-              <Input
-                label="Destination"
-                value={details.destinationLocation}
-                onChange={(value) => setDetails({ ...details, destinationLocation: value })}
-              />
+              <fieldset className="space-y-2">
+                <legend className="form-label">Ship from</legend>
+                <RouteCountrySelect
+                  label="Shipment origin country"
+                  value={details.originCountry || ''}
+                  onChange={(value) => setDetails({ ...details, originCountry: value })}
+                />
+                <Input
+                  label="Origin city, port or pickup point"
+                  value={details.originLocation}
+                  onChange={(value) => setDetails({ ...details, originLocation: value })}
+                />
+              </fieldset>
+              <fieldset className="space-y-2">
+                <legend className="form-label">Ship to</legend>
+                <RouteCountrySelect
+                  label="Shipment destination country"
+                  value={details.destinationCountry || ''}
+                  onChange={(value) => setDetails({ ...details, destinationCountry: value })}
+                />
+                <Input
+                  label="Destination city, port or delivery point"
+                  value={details.destinationLocation}
+                  onChange={(value) => setDetails({ ...details, destinationLocation: value })}
+                />
+              </fieldset>
               <Input
                 label="Vessel / vehicle (optional)"
                 value={details.vesselName}
@@ -701,10 +707,12 @@ function Input({
 }) {
   return (
     <div>
-      <label className="form-label">
-        {icon} {label}
+      <label>
+        <span className="form-label">
+          {icon} {label}
+        </span>
+        <input className="form-input" value={value} onChange={(e) => onChange(e.target.value)} />
       </label>
-      <input className="form-input" value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

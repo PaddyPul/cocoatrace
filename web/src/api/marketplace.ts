@@ -24,7 +24,7 @@ export const listings = {
     originCountry?: string;
     destinationCountry?: string;
     originLocation: string;
-    destinationLocation: string;
+    destinationLocation?: string;
   }) => api<import('../types').Listing>('POST', '/listings', data),
 };
 
