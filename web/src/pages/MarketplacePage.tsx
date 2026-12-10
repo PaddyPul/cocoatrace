@@ -562,12 +562,12 @@ export default function MarketplacePage() {
               <div className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-bold">
-                      {item.farm_name || item.source_name || `${item.crop || 'Material'} inventory`}
-                    </h3>
+                    <h3 className="text-base font-bold">{item.crop || 'Material inventory'}</h3>
                     <p className="mt-1 text-[11px] text-text-muted">
-                      {item.seller_name || 'Recorded supplier'} ·{' '}
-                      {Number(item.available_quantity_kg).toLocaleString()} kg available
+                      {[item.farm_name || item.source_name, item.seller_name || 'Recorded supplier']
+                        .filter(Boolean)
+                        .join(' · ')}{' '}
+                      · {Number(item.available_quantity_kg).toLocaleString()} kg available
                     </p>
                   </div>
                   {item.match_score != null && <MatchRing value={match} />}
@@ -587,7 +587,8 @@ export default function MarketplacePage() {
                       Delivery
                     </div>
                     <div className="mt-1 text-xs font-semibold">
-                      {item.incoterm} {item.destination_location || 'Destination open'}
+                      {[item.incoterm, ...(item.additional_incoterms ?? [])].join(' / ')}{' '}
+                      {item.destination_location || 'Destination open'}
                     </div>
                   </div>
                 </div>
@@ -715,7 +716,8 @@ function gaps(item: Listing, request?: SourcingRequest) {
     !request.origin_countries.includes(item.farm_country || item.source_country || '')
   )
     items.push('origin mismatch');
-  if (item.incoterm !== request.incoterm) items.push('Incoterm differs');
+  if (item.incoterm !== request.incoterm && !item.additional_incoterms?.includes(request.incoterm))
+    items.push('Incoterm differs');
   const location = item.destination_location?.trim().toLowerCase();
   if (request.delivery_location && location !== request.delivery_location.trim().toLowerCase())
     items.push(location ? 'destination differs' : 'destination not recorded');

@@ -16,7 +16,7 @@ export async function readContractDetail(actor: AuthenticatedActor, id: string) 
             pay.id as payment_request_id, pay.status as payment_status, pay.amount_total as payment_amount,
             pay.currency as payment_currency, pay.payment_reference_external, pay.dispatch_required_amount, pay.amount_confirmed,
             pay.documents_submission_error_code,pay.documents_submission_checked_at,pay.security_status,pay.security_provider,pay.security_reference,pay.release_status,pay.documents_presented_at,
-            fee.id as platform_fee_invoice_id,fee.fee_payer,fee.rate_bps as platform_fee_rate_bps,fee.amount_total as platform_fee_amount,fee.status as platform_fee_status
+            fee.id as platform_fee_invoice_id,fee.fee_payer,fee.rate_bps as platform_fee_rate_bps,fee.amount_total as platform_fee_amount,fee.status as platform_fee_status,fee.policy_version as platform_fee_policy_version
      FROM sales_contracts c
      JOIN organizations s ON s.id = c.seller_organization_id
      JOIN organizations b ON b.id = c.buyer_organization_id

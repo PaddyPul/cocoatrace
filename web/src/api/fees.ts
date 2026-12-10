@@ -5,6 +5,10 @@ export interface FeeStatement {
   refundSupported?: boolean;
   statementDeliverySupported?: boolean;
   statementNumber: string;
+  collectionInstructions?: {
+    memo: string;
+    bankDetails: { beneficiary: string; bank: string; account: string; swift?: string } | null;
+  };
   taxNotice: string;
   documentType: string;
   fee: {

@@ -15,6 +15,7 @@ export interface TradeAction {
   id: string;
   kind: TradeActionKind;
   priority: number;
+  occurredAt?: Date | string;
   requiresAction: boolean;
   title: string;
   description: string;
@@ -73,6 +74,7 @@ export type DealFact = {
   security_status?: string;
   installment_id?: string;
   installment_status?: string;
+  has_payment_instructions?: boolean;
   installment_due_at?: Date | string | null;
   installment_type?: string;
   amount_due?: number;
@@ -81,6 +83,8 @@ export type DealFact = {
   delivery_accepted_at?: string;
   delivery_discrepancy_status?: string;
   shipment_id?: string;
+  origin_country?: string | null;
+  destination_country?: string | null;
   transport_coordinator_organization_id?: string;
   current_milestone?: string;
   status: string;

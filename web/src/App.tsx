@@ -74,24 +74,20 @@ const OperationsPage = lazy(() => import('./pages/OperationsPage'));
 
 const WorkspaceSetupUnavailable = lazy(() => import('./components/auth/WorkspaceSetupUnavailable'));
 
+const workspaceLoading = (
+  <main className="grid min-h-screen place-items-center bg-surface-darker">
+    <div className="spinner" />
+  </main>
+);
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, onboarding, onboardingLoading, onboardingError, refreshOnboarding } =
     useAuthCtx();
   const location = useLocation();
-  if (loading)
-    return (
-      <main className="grid min-h-screen place-items-center bg-surface-darker">
-        <div className="spinner" />
-      </main>
-    );
+  if (loading) return workspaceLoading;
   if (!user) return <Navigate to="/login" replace state={location.pathname + location.search} />;
   if (user.mfa?.required && !user.mfa.verified) return <PasskeysPage />;
-  if (onboardingLoading)
-    return (
-      <main className="grid min-h-screen place-items-center bg-surface-darker">
-        <div className="spinner" />
-      </main>
-    );
+  if (onboardingLoading) return workspaceLoading;
   if (onboardingError)
     return <WorkspaceSetupUnavailable message={onboardingError} retry={refreshOnboarding} />;
   if (onboarding && onboarding.status !== 'completed' && location.pathname !== '/onboarding')
@@ -102,12 +98,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuthCtx();
   const { state } = useLocation();
-  if (loading)
-    return (
-      <main className="grid min-h-screen place-items-center bg-surface-darker">
-        <div className="spinner" />
-      </main>
-    );
+  if (loading) return workspaceLoading;
   if (user) {
     const adminReview =
       user.permissions.includes('*') &&
@@ -120,12 +111,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 
 function RootRedirect() {
   const { user, loading } = useAuthCtx();
-  if (loading)
-    return (
-      <main className="grid min-h-screen place-items-center bg-surface-darker">
-        <div className="spinner" />
-      </main>
-    );
+  if (loading) return workspaceLoading;
   return <Navigate to={user ? '/home' : '/login'} replace />;
 }
 

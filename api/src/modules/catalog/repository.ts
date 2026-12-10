@@ -177,7 +177,7 @@ async function matchListingPage(
          (40 + round(20 * LEAST(1, l.available_quantity_kg / NULLIF($1::numeric, 0)))
           + CASE WHEN NOT $2::boolean OR ${hasOrganic} THEN 10 ELSE 0 END
           + CASE WHEN cardinality($3::text[])=0 OR COALESCE(f.country,b.source_country)=ANY($3::text[]) THEN 10 ELSE 0 END
-          + CASE WHEN l.incoterm=$4 THEN 5 ELSE 0 END
+          + CASE WHEN l.incoterm=$4 OR $4=ANY(l.additional_incoterms) THEN 5 ELSE 0 END
           + CASE WHEN lower(trim(l.destination_location))=lower(trim($5::text)) THEN 5 ELSE 0 END
           + CASE WHEN $6::text='' OR lower(trim(b.grade))=lower(trim($6)) THEN 5 ELSE 0 END
           + CASE WHEN $7::numeric IS NULL OR b.moisture_percent <= $7 THEN 5 ELSE 0 END)::int AS match_score

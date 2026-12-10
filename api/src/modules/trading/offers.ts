@@ -23,7 +23,7 @@ export async function lockOfferInventory(client: PoolClient, offerId: string) {
     WHERE l.holding_id=$1 ORDER BY o.id FOR UPDATE OF o`, [holdingId]);
   const result = await client.query(`SELECT o.*, l.holding_id, l.seller_organization_id,l.active,l.expires_at,(l.expires_at IS NOT NULL AND l.expires_at<=clock_timestamp()) AS listing_expired,
     l.available_quantity_kg,l.price_per_kg AS listing_price_per_kg,l.currency AS listing_currency,
-    l.incoterm,l.origin_location,l.destination_location,
+    COALESCE(o.selected_incoterm,l.incoterm) AS incoterm,l.incoterm AS listing_incoterm,l.additional_incoterms,l.origin_country,l.destination_country,l.origin_location,l.destination_location,
     o.valid_until>clock_timestamp() AS valid_now
     FROM trade_offers o JOIN listings l ON l.id=o.listing_id WHERE o.id=$1`, [offerId]);
   const offer = result.rows[0];
@@ -92,11 +92,11 @@ export async function acceptTradeOffer(actor: TradeActor, offerId: string, quote
     let remainingListing: QueryResultRow | null = null;
     if (remainingListingGrams > 0) {
       const continuation = await client.query(`INSERT INTO listings
-        (seller_organization_id,holding_id,available_quantity_kg,price_per_kg,currency,incoterm,origin_location,destination_location,expires_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        (seller_organization_id,holding_id,available_quantity_kg,price_per_kg,currency,incoterm,origin_location,destination_location,expires_at,additional_incoterms,origin_country,destination_country)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [actor.organizationId, holding.id, remainingListingGrams / 1000,
-        offer.listing_price_per_kg, offer.listing_currency, offer.incoterm,
-        offer.origin_location, offer.destination_location, offer.expires_at]);
+        offer.listing_price_per_kg, offer.listing_currency, offer.listing_incoterm,
+        offer.origin_location, offer.destination_location, offer.expires_at, offer.additional_incoterms, offer.origin_country, offer.destination_country]);
       const publishedRemainder: QueryResultRow = continuation.rows[0];
       remainingListing = publishedRemainder;
       await recordTradeAudit(client, actor, 'listing.continue', 'listing', publishedRemainder.id, {
@@ -111,7 +111,7 @@ export async function acceptTradeOffer(actor: TradeActor, offerId: string, quote
   });
 }
 
-interface OfferInput { quantityKg: number; offeredPricePerKg: number; currency: string; validUntil?: string }
+interface OfferInput { quantityKg: number; offeredPricePerKg: number; currency: string; validUntil?: string; incoterm?: string }
 
 export async function createTradeOffer(actor: TradeActor, listingId: string, input: OfferInput) {
   const deadline = input.validUntil ? new Date(input.validUntil) : new Date(Date.now() + 7 * 86400000);
@@ -146,10 +146,13 @@ export async function createTradeOffer(actor: TradeActor, listingId: string, inp
     if (input.quantityKg > Number(listing.available_quantity_kg) || Math.round(input.quantityKg * 1000) > freeGrams) {
       throw new AppError('Quantity exceeds currently available inventory', 409, 'INVENTORY_UNAVAILABLE');
     }
+    const selectedIncoterm = input.incoterm ?? listing.incoterm;
+    if (selectedIncoterm !== listing.incoterm && !listing.additional_incoterms.includes(selectedIncoterm))
+      throw new ValidationError('Choose an Incoterm offered on this supply');
     const offered = await client.query(`INSERT INTO trade_offers
-      (listing_id,buyer_organization_id,quantity_kg,offered_price_per_kg,currency,valid_until)
-      VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [listingId, actor.organizationId, input.quantityKg, input.offeredPricePerKg, input.currency, deadline]);
+      (listing_id,buyer_organization_id,quantity_kg,offered_price_per_kg,currency,valid_until,selected_incoterm)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [listingId, actor.organizationId, input.quantityKg, input.offeredPricePerKg, input.currency, deadline, selectedIncoterm]);
     await recordTradeAudit(client, actor, 'offer.create', 'trade_offer', offered.rows[0].id);
     return offered.rows[0];
   });

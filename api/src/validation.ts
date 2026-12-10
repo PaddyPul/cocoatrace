@@ -133,12 +133,18 @@ export const splitHoldingSchema = z.object({
   quantities: z.array(inventoryQuantitySchema).min(2),
 });
 
+const routeCountry = z.string().trim().toUpperCase().refine((code) => routeCountries.has(code), 'Choose a valid country');
+const routeCountries = new Set('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' '));
+
 export const createListingSchema = z.object({
   holdingId: z.string().uuid(),
   availableQuantityKg: inventoryQuantitySchema,
   pricePerKg: inventoryPriceSchema,
   currency: z.enum(tradeCurrencies).default('EUR'),
   incoterm: z.enum(incoterms).default('CIF'),
+  additionalIncoterms: z.array(z.enum(incoterms)).max(10).optional(),
+  originCountry: routeCountry.optional(),
+  destinationCountry: routeCountry.optional(),
   originLocation: z.string(),
   destinationLocation: z.string(),
 });
@@ -153,6 +159,7 @@ export const createOfferSchema = z.object({
   quantityKg: inventoryQuantitySchema,
   offeredPricePerKg: inventoryPriceSchema,
   currency: z.enum(tradeCurrencies).default('EUR'),
+  incoterm: z.enum(incoterms).optional(),
   validUntil: z.string().optional(),
 });
 
@@ -196,6 +203,8 @@ export const updateShipmentDetailsSchema = z.object({
   trackingUrl: externalHttpsUrlSchema.optional(),
   vesselName: z.string().trim().min(1).optional(),
   containerReference: z.string().trim().min(1).optional(),
+  originCountry: routeCountry.optional(),
+  destinationCountry: routeCountry.optional(),
   originLocation: z.string().trim().min(1).optional(),
   destinationLocation: z.string().trim().min(1).optional(),
   etaArrival: z.string().optional(),
@@ -209,14 +218,14 @@ export const createPaymentRequestSchema = z.object({
 });
 
 export const payPaymentSchema = z.object({
-  transactionReference: z.string().trim().min(3).max(200), evidenceId: z.string().uuid().optional(),
+  transactionReference: z.string().trim().min(3).max(200), evidenceId: z.string().uuid().optional(), instructionId: z.string().uuid().optional(),
 });
 
 export const updatePaymentTermsSchema = z.object({
   paymentPlan: z.enum(['pay_before_dispatch','deposit_balance','bank_secured','documentary_collection','pay_after_delivery']),
   paymentEvidenceRequired: z.boolean().optional(), depositPercentage: z.number().min(5).max(90).optional(), creditDays: z.number().int().min(0).max(365).optional(), note: z.string().trim().max(1000).optional(),
 }).superRefine((value,ctx) => { if(value.paymentPlan==='deposit_balance' && value.depositPercentage===undefined) ctx.addIssue({code:z.ZodIssueCode.custom,path:['depositPercentage'],message:'Deposit percentage is required'}); });
-export const submitInstallmentSchema = z.object({ transactionReference:z.string().trim().min(3).max(200), evidenceId: z.string().uuid().optional() });
+export const submitInstallmentSchema = z.object({ transactionReference:z.string().trim().min(3).max(200), evidenceId: z.string().uuid().optional(), instructionId: z.string().uuid().optional() });
 export const rejectInstallmentSchema = z.object({ reason:z.string().trim().min(5).max(1000) });
 export const submitPaymentSecuritySchema = z.object({ provider:z.string().trim().min(2).max(200), reference:z.string().trim().min(3).max(200) });
 

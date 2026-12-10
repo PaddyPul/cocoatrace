@@ -1,3 +1,5 @@
+import { isDomesticRoute, type RouteLocations } from './routeScope';
+
 /** Product recording authority; does not redefine contractual risk transfer. */
 export const incoterms = [
   'EXW',
@@ -31,7 +33,7 @@ export const milestoneOrder = [
   'unloaded',
   'delivered',
 ] as const;
-export type TransportFacts = {
+export type TransportFacts = RouteLocations & {
   incoterm?: string;
   seller_organization_id: string;
   buyer_organization_id: string;
@@ -132,6 +134,7 @@ export function progressPrerequisite(facts: TransportFacts, milestone: string): 
     return 'Record the authorized origin handover or loading before reporting onward transport or receipt.';
   if (
     facts.incoterm === 'DDP' &&
+    !isDomesticRoute(facts) &&
     ['unloaded', 'delivered'].includes(milestone) &&
     !(facts.import_confirmed ?? current >= milestoneOrder.indexOf('customs_cleared'))
   )
@@ -144,17 +147,47 @@ export function progressPrerequisite(facts: TransportFacts, milestone: string): 
     return 'The seller must confirm destination unloading before the buyer reports receipt.';
   return null;
 }
+// Milestones used in the guided timeline. Historical records remain visible.
+export function guidedMilestones(term: string | undefined, domestic = false): readonly string[] {
+  if (!coordinatorParty(term)) return [];
+  const origin =
+    term === 'EXW'
+      ? ['cargo_ready', 'picked_up']
+      : term === 'FAS'
+        ? ['handed_over', 'loaded']
+        : ['FOB', 'CFR', 'CIF'].includes(term!)
+          ? ['export_cleared', 'port_received', 'loaded']
+          : ['export_cleared', 'handed_over', 'loaded'];
+  return [
+    'planning',
+    'booked',
+    ...(term === 'EXW' ? [] : ['cargo_ready']),
+    ...origin,
+    'departed',
+    'arrived',
+    'customs_cleared',
+    ...(term === 'DPU' ? ['unloaded'] : []),
+    'delivered',
+  ].filter((step) => !domestic || !['export_cleared', 'customs_cleared'].includes(step));
+}
+
 export function transportPermissions(facts: TransportFacts, organizationId: string) {
   const current = milestoneOrder.indexOf(
     facts.current_milestone as (typeof milestoneOrder)[number],
   );
+  const domestic = isDomesticRoute(facts);
   return {
+    domestic,
     canArrange: canArrange(facts, organizationId),
     party: partyOf(facts, organizationId),
     supported: coordinatorParty(facts.incoterm) !== null,
     milestones: milestoneOrder.filter(
-      (milestone, index) => index > current && canRecord(facts, organizationId, milestone),
+      (milestone, index) =>
+        index > current &&
+        canRecord(facts, organizationId, milestone) &&
+        (!domestic || !['export_cleared', 'customs_cleared'].includes(milestone)),
     ),
+    guidedMilestones: guidedMilestones(facts.incoterm, domestic),
     responsibilities: Object.fromEntries(
       milestoneOrder.map((milestone) => [milestone, milestoneParty(facts.incoterm, milestone)]),
     ),

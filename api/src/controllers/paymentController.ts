@@ -1,3 +1,5 @@
+import { AppError } from '../errors';
+import { publishPaymentInstructions } from '../modules/payments/instructions';
 import { createPaymentRequest as createRequest } from '../modules/payments/requests';
 import { legacyPayments } from '../modules/catalog/payments';
 import { withCatalogRead } from '../modules/catalog/paging';
@@ -21,6 +23,7 @@ export async function getPaymentRequest(req: Request, res: Response): Promise<vo
     res.status(404).json({ error: 'Payment request not found' });
     return;
   }
+  res.setHeader('Cache-Control', 'no-store');
   res.json(payment);
 }
 export async function createPaymentRequest(req: Request, res: Response): Promise<void> {
@@ -47,4 +50,15 @@ export async function submitPaymentSecurity(req: Request, res: Response): Promis
 }
 export async function confirmPaymentSecurity(req: Request, res: Response): Promise<void> {
   res.json(await confirmSecurity(req.user!, req.params.id));
+}
+
+export async function publishInstructions(req: Request, res: Response): Promise<void> {
+  const actor = req.user!;
+  if (!actor.mfa?.fresh)
+    throw new AppError(
+      'Verify your passkey to publish payment instructions',
+      403,
+      actor.mfa?.enrolled ? 'MFA_STEP_UP_REQUIRED' : 'MFA_REQUIRED',
+    );
+  res.status(201).json(await publishPaymentInstructions(actor, req.params.id, req.body));
 }

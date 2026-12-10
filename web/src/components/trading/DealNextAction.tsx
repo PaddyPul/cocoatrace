@@ -10,6 +10,8 @@ type Props = {
   action: TradeAction | null;
   contractId: string;
   proofRequired: boolean;
+  paymentRequestId?: string;
+  guidedPayment?: boolean;
   submittedReference?: string;
   run: (key: string, mutation: () => Promise<unknown>, message: string) => Promise<void>;
   onShowDelivery?: () => void;
@@ -19,6 +21,8 @@ export default function DealNextAction({
   action,
   contractId,
   proofRequired,
+  paymentRequestId,
+  guidedPayment,
   submittedReference,
   run,
   onShowDelivery,
@@ -81,6 +85,13 @@ export default function DealNextAction({
         control = go(`/contracts/${contractId}?tab=payments`, 'Configure protection');
         break;
       case 'confirm_terms':
+        if (guidedPayment) {
+          control = go(
+            `/contracts/${contractId}?tab=payments`,
+            'Review payment schedule and terms',
+          );
+          break;
+        }
         control = (
           <button
             className="btn btn-primary"
@@ -100,6 +111,10 @@ export default function DealNextAction({
         );
         break;
       case 'submit_payment':
+        if ((guidedPayment || action.actionPath.startsWith('/payments/')) && paymentRequestId) {
+          control = go(`/payments/${paymentRequestId}#payment-schedule`, 'Open payment schedule');
+          break;
+        }
         if (action.installmentId) {
           const installmentId = action.installmentId;
           control = (
@@ -183,6 +198,8 @@ export default function DealNextAction({
         break;
     }
   }
+  if (!control && action.id.endsWith(':fee') && action.requiresAction)
+    control = go(`/deal-room/${contractId}?tab=fees#platform-fee-action`, 'Open platform fee');
   if (!control && action.actionPath !== `/deal-room/${contractId}`)
     control = go(action.actionPath, action.actionLabel);
   return (

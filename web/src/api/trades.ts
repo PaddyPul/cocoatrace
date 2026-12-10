@@ -127,8 +127,19 @@ export const payments = {
   pay: (id: string, data: { transactionReference: string }) =>
     api<any>('POST', `/payment-requests/${id}/pay`, data),
   submitDocuments: (id: string) => api<any>('POST', `/payment-requests/${id}/submit-documents`),
-  submitInstallment: (id: string, transactionReference: string, evidenceId?: string) =>
-    api<any>('POST', `/payment-installments/${id}/submit`, { transactionReference, evidenceId }),
+  publishInstructions: (id: string, details: Record<string, string>) =>
+    api('POST', `/payment-installments/${id}/instructions`, details),
+  submitInstallment: (
+    id: string,
+    transactionReference: string,
+    evidenceId?: string,
+    instructionId?: string,
+  ) =>
+    api<any>('POST', `/payment-installments/${id}/submit`, {
+      transactionReference,
+      evidenceId,
+      instructionId,
+    }),
   confirmInstallment: (id: string) => api<any>('POST', `/payment-installments/${id}/confirm`),
   rejectInstallment: (id: string, reason: string) =>
     api<any>('POST', `/payment-installments/${id}/reject`, { reason }),

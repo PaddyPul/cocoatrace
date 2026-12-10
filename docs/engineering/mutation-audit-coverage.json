@@ -1017,6 +1017,20 @@
       "remaining": "ARC-013: confirm mutation/audit boundary, external-effect requirement, denial and rollback regression for this exact action."
     },
     {
+      "key": "POST /payment-installments/:id/instructions",
+      "source": "api/src/routes/payments.ts",
+      "handler": "paymentController.publishInstructions",
+      "status": "review-required",
+      "boundary": "The payment instruction version, installment refresh and publication audit are written in the same trade transaction. Audit metadata records the instruction ID, version and method.",
+      "eventPolicy": "The installment update signals a notification refresh. Publication does not initiate a payment or send an external message.",
+      "evidence": [
+        "api/src/routes/payments.ts",
+        "api/src/modules/payments/instructions.ts",
+        "api/test/integration/paymentWorkflow.integration.test.ts"
+      ],
+      "remaining": "Add a publication-specific audit failure rollback regression before marking coverage complete."
+    },
+    {
       "key": "POST /payment-installments/:id/reject",
       "source": "api/src/routes/payments.ts",
       "handler": "paymentController.rejectInstallmentPayment",

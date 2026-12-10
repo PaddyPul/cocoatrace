@@ -1,3 +1,4 @@
+import PaymentScheduleSummary from '../components/payments/PaymentScheduleSummary';
 import ShipmentOriginEvidence from '../components/originEvidence/ShipmentOriginEvidence';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -167,7 +168,7 @@ export default function DealRoomPage() {
 
   const stages = [
     { label: 'Agreement', done: true },
-    { label: 'Payment protection', done: termsReady },
+    { label: 'Payment protection', done: termsReady && securityReady && moneyReady },
     { label: 'Dispatch', done: dispatched },
     { label: 'Delivery', done: delivered },
     { label: 'Settlement', done: settled },
@@ -262,11 +263,20 @@ export default function DealRoomPage() {
       {settled && deal.nextAction?.kind !== 'complete' && (
         <p className="mt-5 text-sm font-semibold text-brand-300">Trade completed</p>
       )}
+      {deal.nextAction?.operation === 'confirm_terms' && (
+        <PaymentScheduleSummary
+          installments={deal.installments}
+          currency={deal.currency}
+          precision={deal.currency_minor_units}
+        />
+      )}
       <DealNextAction
         key={`${deal.nextAction?.id}:${deal.nextAction?.operation}:${deal.nextAction?.installmentId || ''}`}
         action={deal.nextAction || null}
         contractId={deal.id}
+        paymentRequestId={deal.payment_request_id}
         proofRequired={Boolean(deal.payment_evidence_required)}
+        guidedPayment={deal.platform_fee_policy_version === 'seller-predispatch-v3'}
         submittedReference={
           (deal.installments || []).find((item: any) => item.id === deal.nextAction?.installmentId)
             ?.payment_reference_external
@@ -315,7 +325,11 @@ export default function DealRoomPage() {
                     <Condition
                       icon={FileText}
                       title="Payment terms agreed"
-                      copy={PLAN_LABELS[deal.payment_plan] || pretty(deal.payment_plan)}
+                      copy={
+                        deal.payment_terms_status === 'draft'
+                          ? 'Not proposed'
+                          : PLAN_LABELS[deal.payment_plan] || pretty(deal.payment_plan)
+                      }
                       done={termsReady}
                     />
                     <Condition
@@ -374,7 +388,9 @@ export default function DealRoomPage() {
                       value={<StatusBadge domain="payment" status={deal.payment_status} />}
                       detail={`${fmtMoney(Number(deal.amount_confirmed || 0), deal.currency, deal.currency_minor_units)} confirmed`}
                       action="Open schedule"
-                      onClick={() => navigate(`/payments/${deal.payment_request_id}`)}
+                      onClick={() =>
+                        navigate(`/payments/${deal.payment_request_id}#payment-schedule`)
+                      }
                     />
                     <Operation
                       icon={LockKeyhole}
@@ -418,7 +434,11 @@ export default function DealRoomPage() {
                     <Term label="Incoterm" value={deal.incoterm} />
                     <Term
                       label="Payment plan"
-                      value={PLAN_LABELS[deal.payment_plan] || pretty(deal.payment_plan)}
+                      value={
+                        deal.payment_terms_status === 'draft'
+                          ? 'Not proposed'
+                          : PLAN_LABELS[deal.payment_plan] || pretty(deal.payment_plan)
+                      }
                     />
                     <Term
                       label="Platform fee"
@@ -459,9 +479,16 @@ export default function DealRoomPage() {
           </WorkspacePanel>
           <WorkspacePanel active={activeTab} id="payments">
             <p>Goods payments and bank security are separate from the platform fee.</p>
+            {['proposed', 'agreed'].includes(deal.payment_terms_status) && (
+              <PaymentScheduleSummary
+                installments={deal.installments}
+                currency={deal.currency}
+                precision={deal.currency_minor_units}
+              />
+            )}
             <button
               className="btn btn-primary"
-              onClick={() => navigate(`/payments/${deal.payment_request_id}`)}
+              onClick={() => navigate(`/payments/${deal.payment_request_id}#payment-schedule`)}
             >
               Open goods payment and bank security
             </button>
@@ -479,7 +506,7 @@ export default function DealRoomPage() {
             </a>
           </WorkspacePanel>
           <WorkspacePanel active={activeTab} id="fees">
-            <FeeStatement contractStatus={deal.status} contractId={deal.id} />
+            <FeeStatement contractStatus={deal.status} contractId={deal.id} focusAction />
           </WorkspacePanel>
           <WorkspacePanel active={activeTab} id="delivery">
             {' '}

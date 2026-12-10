@@ -20,6 +20,7 @@ export interface Listing {
   available_quantity_kg: number;
   price_per_kg: number;
   incoterm: string;
+  additional_incoterms?: string[];
   crop?: string;
   harvest_date?: string;
   grade?: string;
@@ -66,6 +67,7 @@ export interface SourcingRequest {
 }
 
 export interface Offer {
+  offer_incoterm?: string;
   rejection_reason?: string | null;
   currency_minor_units?: number;
   trade_value?: string;

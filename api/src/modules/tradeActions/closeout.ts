@@ -84,7 +84,11 @@ export function closeoutActions({
       deal.current_milestone || 'planning',
     ) &&
     (!deal.fee_terms_accepted ||
-      (deal.fee_status === 'invoiced' && Number(deal.fee_amount) > 0 && !deal.fee_credit_active))
+      (deal.fee_status === 'invoiced' &&
+        Number(deal.fee_amount) > 0 &&
+        !deal.fee_credit_active &&
+        (deal.fee_payment_submitted ||
+          !['due', 'payment_submitted'].includes(deal.installment_status || ''))))
   ) {
     return [
       {
@@ -99,7 +103,9 @@ export function closeoutActions({
             : 'Pay the platform fee before dispatch',
         description: deal.fee_payment_submitted
           ? 'Your fee payment reference is submitted. The platform admin must independently verify receipt. You do not need to submit it again. Goods payment is separate.'
-          : 'The seller must accept the recorded fee terms and pay the fee before dispatch. The platform admin verifies receipt; goods payment is separate.',
+          : !deal.fee_terms_accepted
+            ? 'Accept the fee terms to share payment instructions. You can pay the fee later, before dispatch.'
+            : 'Pay the separate platform fee and submit the bank reference for verification before dispatch.',
         actionLabel: deal.fee_payment_submitted
           ? 'View submitted fee reference'
           : 'Review fee requirements',

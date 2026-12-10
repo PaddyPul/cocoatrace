@@ -1,3 +1,4 @@
+import PaymentScheduleSummary from '../components/payments/PaymentScheduleSummary';
 import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import WorkspaceTabs, { WorkspacePanel } from '../components/trading/WorkspaceTabs';
 import DocumentReadiness from '../components/trading/DocumentReadiness';
@@ -581,54 +582,65 @@ export default function ContractDetailPage() {
                   </h3>
                   <StatusBadge domain="terms" status={c.payment_terms_status} />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <Field
-                    label="Payment proof"
-                    value={
-                      c.payment_evidence_required ? 'Required for each installment' : 'Optional'
-                    }
-                  />
-                  <Field
-                    label="Plan"
-                    value={String(c.payment_plan || 'not selected')
-                      .split('_')
-                      .join(' ')}
-                  />
-                  <Field
-                    label="Required before dispatch"
-                    value={fmtMoney(
-                      Number(c.dispatch_required_amount || 0),
-                      c.currency,
-                      c.currency_minor_units,
-                    )}
-                  />
-                  <Field
-                    label="Seller-confirmed receipt"
-                    value={fmtMoney(
-                      Number(c.amount_confirmed || 0),
-                      c.currency,
-                      c.currency_minor_units,
-                    )}
-                  />
-                  <Field
-                    label="Platform fee (seller)"
-                    value={fmtMoney(
-                      Number(c.platform_fee_amount || 0),
-                      c.currency,
-                      c.currency_minor_units,
-                    )}
-                  />
-                </div>
+                {c.payment_terms_status === 'draft' ? (
+                  <p>No payment protection plan has been proposed.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field
+                      label="Payment proof"
+                      value={
+                        c.payment_evidence_required ? 'Required for each installment' : 'Optional'
+                      }
+                    />
+                    <Field
+                      label="Plan"
+                      value={String(c.payment_plan || 'not selected')
+                        .split('_')
+                        .join(' ')}
+                    />
+                    <Field
+                      label="Required before dispatch"
+                      value={fmtMoney(
+                        Number(c.dispatch_required_amount || 0),
+                        c.currency,
+                        c.currency_minor_units,
+                      )}
+                    />
+                    <Field
+                      label="Seller-confirmed receipt"
+                      value={fmtMoney(
+                        Number(c.amount_confirmed || 0),
+                        c.currency,
+                        c.currency_minor_units,
+                      )}
+                    />
+                    <Field
+                      label="Platform fee (seller)"
+                      value={fmtMoney(
+                        Number(c.platform_fee_amount || 0),
+                        c.currency,
+                        c.currency_minor_units,
+                      )}
+                    />
+                  </div>
+                )}
                 <p className="text-[11px] text-text-muted mt-3">
                   BetterTrade records references and confirmations but does not custody funds.
                   Dispatch is blocked server-side until the selected protection condition is
                   verified.
                 </p>
               </div>
-              {c.payment_request_id && (
+              {['proposed', 'agreed'].includes(c.payment_terms_status) && (
+                <PaymentScheduleSummary
+                  installments={c.installments}
+                  currency={c.currency}
+                  precision={c.currency_minor_units}
+                />
+              )}
+              {c.payment_request_id && c.payment_terms_status === 'agreed' && (
                 <button
                   className="btn btn-primary"
-                  onClick={() => navigate(`/payments/${c.payment_request_id}`)}
+                  onClick={() => navigate(`/payments/${c.payment_request_id}#payment-schedule`)}
                 >
                   Open goods payment and bank security
                 </button>
@@ -758,7 +770,7 @@ export default function ContractDetailPage() {
                 {['overview', 'payments'].includes(activeTab) && c.payment_request_id && (
                   <button
                     className="btn w-full justify-center text-xs"
-                    onClick={() => navigate(`/payments/${c.payment_request_id}`)}
+                    onClick={() => navigate(`/payments/${c.payment_request_id}#payment-schedule`)}
                   >
                     <Euro size={14} />{' '}
                     {isBuyer && c.payment_status === 'requested'

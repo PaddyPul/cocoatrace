@@ -252,7 +252,12 @@ export default function OffersPage() {
                       <td className="text-text-primary font-medium">
                         {tab === 'received' ? o.buyer_name || '—' : o.seller_name || '—'}
                       </td>
-                      <td>{(o.quantity_kg || 0).toLocaleString()}</td>
+                      <td>
+                        {(o.quantity_kg || 0).toLocaleString()}
+                        {o.offer_incoterm && (
+                          <span className="block text-xs text-text-muted">{o.offer_incoterm}</span>
+                        )}
+                      </td>
                       <td className="font-mono">
                         {fmtMoney(Number(o.offered_price_per_kg), o.currency, 4)}
                       </td>
@@ -348,7 +353,12 @@ export default function OffersPage() {
                       <td className="text-text-primary font-medium">
                         {tab === 'received' ? o.buyer_name || '—' : o.seller_name || '—'}
                       </td>
-                      <td>{(o.quantity_kg || 0).toLocaleString()}</td>
+                      <td>
+                        {(o.quantity_kg || 0).toLocaleString()}
+                        {o.offer_incoterm && (
+                          <span className="block text-xs text-text-muted">{o.offer_incoterm}</span>
+                        )}
+                      </td>
                       <td className="font-mono">
                         {fmtMoney(Number(o.offered_price_per_kg), o.currency, 4)}
                       </td>
@@ -404,7 +414,7 @@ export default function OffersPage() {
         error={acceptError}
         message={
           acceptReview
-            ? `Accept offer ${acceptReview.id} from ${acceptReview.buyer_name || 'the buyer'} for ${Number(acceptReview.quantity_kg).toLocaleString()} kg at ${fmtMoney(Number(acceptReview.offered_price_per_kg), acceptReview.currency, 4)} per kg? This commits inventory and creates the contract and fulfilment workflow. Payment terms, fee consent and dispatch checks remain separate. Review the offer before confirming; an accepted offer requires contract cancellation rather than withdrawal.`
+            ? `Accept offer ${acceptReview.id} from ${acceptReview.buyer_name || 'the buyer'} for ${Number(acceptReview.quantity_kg).toLocaleString()} kg at ${fmtMoney(Number(acceptReview.offered_price_per_kg), acceptReview.currency, 4)} per kg? ${acceptReview.offer_incoterm ? `Incoterm: ${acceptReview.offer_incoterm}. ` : ''}This commits inventory and creates the contract and fulfilment workflow. Payment terms, fee consent and dispatch checks remain separate. Review the offer before confirming; an accepted offer requires contract cancellation rather than withdrawal.`
             : ''
         }
         confirmLabel="Accept and create contract"

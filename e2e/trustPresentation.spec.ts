@@ -25,7 +25,7 @@ async function mock(page: Page, publicProduct?: () => object) {
 test('legacy attested field never turns a supplier declaration into reviewed marketplace supply', async ({ page }) => {
   await mock(page);
   await page.goto('/marketplace');
-  await expect(page.getByRole('heading', { name: 'peanut inventory' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'peanut', exact: true })).toBeVisible();
   await expect(page.getByText('Supplier declared · not reviewed', { exact: true })).toHaveCount(2);
   await page.getByLabel('Organic reviewed only').check();
   await expect(page.getByText('No supply matches these filters.')).toBeVisible();

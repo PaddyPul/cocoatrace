@@ -1,3 +1,4 @@
+import RouteCountrySelect from '../components/shared/RouteCountrySelect';
 import WorkspaceDialog from '../components/shared/WorkspaceDialog';
 import PlatformRoleNotice from '../components/shared/PlatformRoleNotice';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
@@ -19,7 +20,10 @@ const MILESTONES = [
   'booked',
   'cargo_ready',
   'export_cleared',
+  'picked_up',
+  'warehouse_received',
   'handed_over',
+  'port_received',
   'loaded',
   'departed',
   'arrived',
@@ -53,6 +57,8 @@ export default function ShipmentDetailPage() {
       canArrange: boolean;
       supported: boolean;
       milestones: string[];
+      guidedMilestones?: string[];
+      domestic?: boolean;
       responsibilities: Record<string, string | null>;
     };
   } | null>(null);
@@ -129,8 +135,12 @@ export default function ShipmentDetailPage() {
   const trackingUrl = safeExternalHttpsUrl(s.tracking_url);
   const isCoordinator = data.permissions.canArrange;
   const isSeller = s.seller_organization_id === user?.organizationId;
-  const availableMilestones = MILESTONES.filter((item) =>
-    data.permissions.milestones.includes(item),
+  const guidance = data.permissions.guidedMilestones ?? MILESTONES;
+  const timeline = MILESTONES.filter(
+    (item) => guidance.includes(item) || milestones.some((event) => event.milestone === item),
+  );
+  const availableMilestones = MILESTONES.filter(
+    (item) => guidance.includes(item) && data.permissions.milestones.includes(item),
   );
 
   const openDetails = () => {
@@ -144,6 +154,8 @@ export default function ShipmentDetailPage() {
       vesselName: s.vessel_name || '',
       containerReference: s.container_reference || '',
       originLocation: s.origin_port || '',
+      originCountry: s.origin_country || '',
+      destinationCountry: s.destination_country || '',
       destinationLocation: s.destination_port || '',
     };
     setDetails(initial);
@@ -154,8 +166,14 @@ export default function ShipmentDetailPage() {
 
   const saveDetails = async () => {
     if (!id) return;
-    if (!details.serviceProviderName && !details.bookingReference) {
-      setDetailsError('Enter the provider name or booking reference');
+    if (
+      !details.serviceProviderName &&
+      !details.bookingReference &&
+      !(details.originCountry && details.destinationCountry)
+    ) {
+      setDetailsError(
+        'Enter the provider name or booking reference, or confirm both route countries.',
+      );
       return;
     }
     setDetailsLoading(true);
@@ -303,8 +321,20 @@ export default function ShipmentDetailPage() {
                 mono
               />
               <Field label="ETA" value={fmtDate(s.eta_arrival)} />
-              <Field label="Origin" value={s.origin_port} />
-              <Field label="Destination" value={s.destination_port} />
+              <Field
+                label="Origin"
+                value={
+                  s.origin_country ? `${s.origin_port || ''} (${s.origin_country})` : s.origin_port
+                }
+              />
+              <Field
+                label="Destination"
+                value={
+                  s.destination_country
+                    ? `${s.destination_port || ''} (${s.destination_country})`
+                    : s.destination_port
+                }
+              />
               {(s.vessel_name || s.container_reference) && (
                 <Field
                   label="Vessel / equipment"
@@ -340,8 +370,13 @@ export default function ShipmentDetailPage() {
             <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
               <Ship size={16} className="text-brand-400" /> Transport progress
             </h3>
+            {data.permissions.domestic && (
+              <p className="mb-4 text-sm text-text-muted">
+                Domestic route · Border clearance steps are omitted.
+              </p>
+            )}
             <div className="space-y-0">
-              {MILESTONES.map((item, index) => {
+              {timeline.map((item, index) => {
                 const event = milestones.find((entry: any) => entry.milestone === item);
                 const done = Boolean(event);
                 return (
@@ -352,7 +387,7 @@ export default function ShipmentDetailPage() {
                       >
                         {done ? '✓' : '○'}
                       </div>
-                      {index < MILESTONES.length - 1 && (
+                      {index < timeline.length - 1 && (
                         <div
                           className={`w-0.5 flex-1 min-h-[26px] ${done ? 'bg-brand-500' : 'bg-border'}`}
                         />
@@ -508,6 +543,16 @@ export default function ShipmentDetailPage() {
                 label="Tracking URL"
                 value={details.trackingUrl}
                 onChange={(value) => setDetails({ ...details, trackingUrl: value })}
+              />
+              <RouteCountrySelect
+                label="Shipment origin country"
+                value={details.originCountry || ''}
+                onChange={(value) => setDetails({ ...details, originCountry: value })}
+              />
+              <RouteCountrySelect
+                label="Shipment destination country"
+                value={details.destinationCountry || ''}
+                onChange={(value) => setDetails({ ...details, destinationCountry: value })}
               />
               <Input
                 label="Origin"

@@ -10,7 +10,11 @@ import { completeTradeIfReady } from '../../services/tradeSettlement';
 import { lockPayment, requireAgreed } from './locking';
 import { assertNoActivePaymentIssue } from './issueGuard';
 
-export type PaymentSubmission = { transactionReference: string; evidenceId?: string };
+export type PaymentSubmission = {
+  transactionReference: string;
+  evidenceId?: string;
+  instructionId?: string;
+};
 
 export async function submitPayment(
   actor: TradeActor,
@@ -54,10 +58,29 @@ export async function submitPayment(
       throw new ConflictError('No payment installment is currently due');
     const same =
       item.payment_reference_external === input.transactionReference &&
-      (item.payment_evidence_id || null) === (input.evidenceId || null);
+      (item.payment_evidence_id || null) === (input.evidenceId || null) &&
+      (item.submitted_instruction_id || null) === (input.instructionId || null);
     if (['payment_submitted', 'paid'].includes(item.status) && same) return item;
     if (item.status !== 'due')
       throw new ConflictError('This installment is not due or has a different submitted reference');
+    const currentInstruction = (
+      await client.query(
+        'SELECT id FROM goods_payment_instructions WHERE installment_id=$1 ORDER BY version DESC LIMIT 1',
+        [item.id],
+      )
+    ).rows[0];
+    if (!currentInstruction) {
+      const fee = (
+        await client.query(
+          'SELECT policy_version FROM platform_fee_invoices WHERE contract_id=$1',
+          [contract.id],
+        )
+      ).rows[0];
+      if (fee?.policy_version === 'seller-predispatch-v3')
+        throw new ConflictError('Wait for the supplier to share payment instructions');
+    }
+    if ((currentInstruction?.id ?? null) !== (input.instructionId ?? null))
+      throw new ConflictError('Review the current payment instructions before submitting');
     const duplicateReference = await client.query(
       'SELECT id FROM payment_installments WHERE payment_request_id=$1 AND id<>$2 AND payment_reference_external=$3',
       [payment.id, item.id, input.transactionReference],
@@ -97,9 +120,15 @@ export async function submitPayment(
     const updated = (
       await client.query(
         `UPDATE payment_installments SET status='payment_submitted',payment_reference_external=$1,
-      payment_evidence_id=$2,submitted_by_user_id=$3,submitted_at=NOW(),rejected_at=NULL,rejection_reason=NULL,updated_at=NOW()
-      WHERE id=$4 RETURNING *`,
-        [input.transactionReference, input.evidenceId || null, actor.id, item.id],
+      payment_evidence_id=$2,submitted_by_user_id=$3,submitted_at=NOW(),rejected_at=NULL,rejection_reason=NULL,updated_at=NOW(),
+      submitted_instruction_id=$5 WHERE id=$4 RETURNING *`,
+        [
+          input.transactionReference,
+          input.evidenceId || null,
+          actor.id,
+          item.id,
+          input.instructionId ?? null,
+        ],
       )
     ).rows[0];
     await client.query(
@@ -109,6 +138,7 @@ export async function submitPayment(
     await recordTradeAudit(client, actor, 'payment.submit', 'payment_installment', item.id, {
       reference: input.transactionReference,
       evidenceId: input.evidenceId || null,
+      instructionId: input.instructionId ?? null,
     });
     return updated;
   });

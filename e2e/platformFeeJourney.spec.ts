@@ -126,7 +126,7 @@ for (const currency of ['GHS', 'JPY'])
         fee.getByRole('status', { name: 'Fee collection status', exact: true }),
       ).toContainText('Platform fee outstanding — collection not verified');
       await expect(fee).toContainText('No automatic deduction or debit is made.');
-      await fee.getByLabel('Fee payment reference').fill('BROWSER-FEE-TRANSFER');
+      await fee.getByLabel('Transaction reference from your bank').fill('BROWSER-FEE-TRANSFER');
       await fee.getByRole('button', { name: 'Submit fee payment reference' }).click();
       await expect(
         fee.getByText('Fee payment submitted — awaiting platform verification.'),
@@ -136,7 +136,7 @@ for (const currency of ['GHS', 'JPY'])
         fee.getByRole('status', { name: 'Fee collection status', exact: true }),
       ).toContainText('Fee payment reported — receipt not yet verified');
       await buyer.goto(`/deal-room/${contract.id}`);
-      await expect(buyer.getByLabel('Fee payment reference')).toHaveCount(0);
+      await expect(buyer.getByLabel('Transaction reference from your bank')).toHaveCount(0);
       await expect(buyer.getByText('BROWSER-FEE-TRANSFER', { exact: true })).toHaveCount(0);
       const admin = await adminContext.newPage();
       await admin.goto(`/platform-fees/${contract.id}`);
