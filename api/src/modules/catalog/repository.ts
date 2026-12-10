@@ -57,7 +57,7 @@ export async function holdingPage(
       SELECT h.id,h.batch_id ${holdingFrom}
       WHERE h.holder_organization_id=$1 AND ($2::uuid IS NULL OR h.id>$2)
       AND (NOT $3::boolean OR (h.status='available' AND h.quantity_kg>0))
-      AND ($4='' OR concat_ws(' ',h.id,b.crop,f.name,b.source_name,h.warehouse_location,h.status) ILIKE $5 ESCAPE '\\')
+      AND ($4='' OR concat_ws(' ',h.id,h.batch_id,b.crop,f.name,b.source_name,h.warehouse_location,h.status) ILIKE $5 ESCAPE '\\')
     ), assessed AS MATERIALIZED (
       SELECT candidate_batches.batch_id,${activeBatchRecallSql('candidate_batches.batch_id')} AS held
       FROM (SELECT DISTINCT batch_id FROM candidates) candidate_batches

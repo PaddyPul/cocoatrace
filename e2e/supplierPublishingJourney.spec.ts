@@ -30,14 +30,29 @@ async function attachHarvestProof(page: Page, batchId: string) {
   ).toBe(true);
 }
 
-async function publish(page: Page, holdingId: string, quantity: string) {
-  await page.goto(`/supply/new?holding=${holdingId}`);
+async function publish(page: Page, holdingId: string, quantity: string, batchId?: string) {
+  if (batchId) {
+    await page.goto(`/batches/${batchId}`);
+    await page.getByRole('button', { name: 'List on Marketplace', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/supply/new\\?batch=${batchId}$`));
+  } else {
+    await page.goto(`/supply/new?holding=${holdingId}`);
+  }
   await expect(page.getByLabel('Offer quantity (kg)', { exact: true })).toHaveValue(
     new RegExp(`^${quantity}(?:\\.0+)?$`),
   );
   await page.getByLabel('Price per kg', { exact: true }).fill('4.25');
   await page.getByLabel('Supply currency', { exact: true }).selectOption('USD');
   await page.getByRole('combobox', { name: 'Preferred Incoterm' }).selectOption('FOB');
+  await page.getByRole('checkbox', { name: 'FCA', exact: true }).check();
+  await expect(page.locator('#preferred-incoterm-help')).toContainText(
+    'The buyer pays for the trip and takes the risk once the goods are on board.',
+  );
+  await page.getByText('Compare all 11 Incoterms', { exact: true }).click();
+  await expect(
+    page.getByText('DAP · Deliver, ready for the buyer to unload', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('DPU · Deliver and unload', { exact: true })).toBeVisible();
   const saved = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/listings' && r.request().method() === 'POST',
   );
@@ -55,6 +70,7 @@ async function publish(page: Page, holdingId: string, quantity: string) {
   expect(Number(record.price_per_kg)).toBe(4.25);
   expect(record.currency).toBe('USD');
   expect(record.incoterm).toBe('FOB');
+  expect(record.additional_incoterms).toEqual(['FCA']);
   expect(record).toMatchObject({ destination_country: null, destination_location: '' });
   return record;
 }
@@ -207,7 +223,7 @@ test('source supplier creates farm, plot and harvest, attaches proof, and publis
   await attachHarvestProof(page, batch.id);
   const reviewerName = await independentOrganicReview(batch.id, farm.id);
   expect(batch.holding_id).toBeTruthy();
-  const listing = await publish(page, batch.holding_id, '100');
+  const listing = await publish(page, batch.holding_id, '100', batch.id);
   expect(listing.trust.organic.status).toBe('reviewed');
   expect(listing.trust.organic.reviewerName).toBe(reviewerName);
   const claims = page.getByRole('region', { name: 'Claim evidence and review', exact: true });

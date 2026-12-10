@@ -313,6 +313,11 @@ export function FinishedRelease({ batchId, canRelease }: { batchId: string; canR
     api<unknown>('GET', `/production/finished/${batchId}`)
       .then((result) => {
         if (!active) return;
+        if (result === null) {
+          setRecord(undefined);
+          setError('');
+          return;
+        }
         if (!isFinishedRecord(result)) {
           setRecord(undefined);
           setError('Finished product release returned an invalid response.');

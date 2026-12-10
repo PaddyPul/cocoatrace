@@ -1,5 +1,4 @@
 import { FinishedRelease } from '../components/production/FinishedProducts';
-import { incoterms } from '../domains/marketplace/incoterms';
 import { ApiError } from '../api/errors';
 import { api } from '../api/http';
 import { useUnsavedChanges, useDiscardChanges } from '../components/shared/UnsavedChanges';
@@ -15,7 +14,7 @@ import { StatusBadge, fmtDate } from '../components/shared/helpers';
 import { useAuthCtx } from '../components/auth/AuthProvider';
 import { useToast } from '../components/shared/ToastProvider';
 import Layout from '../components/layout/Layout';
-import { ArrowLeft, Shield, ChevronRight, QrCode, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Shield, QrCode, ExternalLink } from 'lucide-react';
 import { SkeletonDetail } from '../components/shared/Skeleton';
 
 export default function BatchDetailPage() {
@@ -37,50 +36,14 @@ export default function BatchDetailPage() {
   const [publicationReview, setPublicationReview] = useState<ProductProfile | null>(null);
   const [publicationError, setPublicationError] = useState('');
 
-  const [showPush, setShowPush] = useState(false);
-  const [pqty, setPqty] = useState(0);
-  const [pprice, setPprice] = useState(0);
-  const [pcurrency, setPcurrency] = useState('EUR');
-  const [porigin, setPorigin] = useState('');
-  const [pdest, setPdest] = useState('');
-  const [pincoterm, setPincoterm] = useState('CIF');
-  const [pushing, setPushing] = useState(false);
-  const [pushDone, setPushDone] = useState(false);
-  const [createdListingId, setCreatedListingId] = useState('');
-  const [pushErr, setPushErr] = useState('');
-
   const [showAttest, setShowAttest] = useState(false);
   const [attCertId, setAttCertId] = useState('');
   const [attNotes, setAttNotes] = useState('');
   const [attesting, setAttesting] = useState(false);
   const [attErr, setAttErr] = useState('');
-  const [pushBaseline, setPushBaseline] = useState({ quantity: 0, origin: '', destination: '' });
-  const pushDirty =
-    pqty !== pushBaseline.quantity ||
-    pprice !== 0 ||
-    pcurrency !== 'EUR' ||
-    porigin !== pushBaseline.origin ||
-    pdest !== pushBaseline.destination ||
-    pincoterm !== 'CIF';
   const attDirty = Boolean(attCertId || attNotes);
-  const clearPushDraft = useUnsavedChanges(
-    showPush && !pushDone && pushDirty,
-    'Batch supply publication',
-  );
   const clearAttDraft = useUnsavedChanges(showAttest && attDirty, 'Batch attestation');
-  const discardPush = useDiscardChanges(pushDirty);
   const discardAtt = useDiscardChanges(attDirty);
-  const closePush = () =>
-    discardPush(() => {
-      setShowPush(false);
-      setPqty(pushBaseline.quantity);
-      setPprice(0);
-      setPcurrency('EUR');
-      setPorigin(pushBaseline.origin);
-      setPdest(pushBaseline.destination);
-      setPincoterm('CIF');
-      setPushErr('');
-    });
   const closeAtt = () =>
     discardAtt(() => {
       setShowAttest(false);
@@ -106,20 +69,6 @@ export default function BatchDetailPage() {
         if (!active) return;
         if (!d?.batch || d.batch.id !== id) throw new Error('Invalid batch response.');
         setBatch(d.batch);
-        const origin = [
-          d.batch.region || d.batch.source_region,
-          d.batch.country || d.batch.source_country,
-        ]
-          .filter(Boolean)
-          .join(', ');
-        setPushBaseline({
-          quantity: d.batch.quantity_kg || 0,
-          origin: origin,
-          destination: '',
-        });
-        setPqty(d.batch.quantity_kg || 0);
-        setPorigin(origin);
-        setPdest('');
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : 'Batch could not be loaded.');
@@ -237,37 +186,6 @@ export default function BatchDetailPage() {
       toast('error', e.message);
     } finally {
       setProfileBusy(false);
-    }
-  };
-
-  const handlePush = async () => {
-    if (!batch || !pqty || pqty <= 0 || !pprice || pprice <= 0) {
-      setPushErr('Quantity and price required');
-      return;
-    }
-    if (!porigin.trim() || !pdest.trim()) {
-      setPushErr('Enter an origin and a named destination or pickup point.');
-      return;
-    }
-    setPushing(true);
-    setPushErr('');
-    try {
-      const listing = await batchesApi.pushToMarketplace(batch.id, {
-        quantityKg: Number(pqty),
-        pricePerKg: Number(pprice),
-        currency: pcurrency,
-        incoterm: pincoterm,
-        originLocation: porigin.trim(),
-        destinationLocation: pdest.trim(),
-      });
-      setCreatedListingId(listing.id);
-      clearPushDraft();
-      setPushDone(true);
-      toast('success', 'Batch listed on marketplace');
-    } catch (e: any) {
-      setPushErr(e.message);
-    } finally {
-      setPushing(false);
     }
   };
 
@@ -569,135 +487,17 @@ export default function BatchDetailPage() {
           <div className="bg-surface border border-border rounded p-5 sticky top-6">
             <div className="text-xs text-text-muted uppercase tracking-wider mb-3">Actions</div>
 
-            {canPush && !showPush && !pushDone && (
+            {canPush && canDo('listing.create') && canDo('holding.read') && (
               <button
+                type="button"
                 className="btn btn-primary w-full justify-center mb-2"
-                onClick={() => setShowPush(true)}
+                onClick={() => navigate(`/supply/new?batch=${batch.id}`)}
               >
                 List on Marketplace
               </button>
             )}
 
-            {pushDone && (
-              <div className="text-center py-4">
-                <div className="text-2xl mb-2">🎉</div>
-                <div className="text-sm font-semibold text-brand-400 mb-1">Listed!</div>
-                <button
-                  className="btn btn-sm mt-2"
-                  onClick={() => navigate(`/marketplace?published=${createdListingId}`)}
-                >
-                  View Marketplace <ChevronRight size={14} />
-                </button>
-              </div>
-            )}
-
-            {showPush && !pushDone && (
-              <div className="space-y-3">
-                <h4 className="text-xs font-semibold">Create Listing</h4>
-                <div>
-                  <label htmlFor="batchdetail-quantity-kg" className="form-label">
-                    Quantity (kg)
-                  </label>
-                  <input
-                    id="batchdetail-quantity-kg"
-                    type="number"
-                    className="form-input"
-                    value={pqty}
-                    onChange={(e) => setPqty(Number(e.target.value))}
-                    max={batch.quantity_kg}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="batchdetail-price-per-kg" className="form-label">
-                    Price per kg (€)
-                  </label>
-                  <select
-                    aria-label="Supply currency"
-                    className="form-select mb-2"
-                    value={pcurrency}
-                    onChange={(e) => setPcurrency(e.target.value)}
-                  >
-                    {['EUR', 'USD', 'GHS', 'GBP', 'JPY'].map((code) => (
-                      <option key={code}>{code}</option>
-                    ))}
-                  </select>
-                  <input
-                    id="batchdetail-price-per-kg"
-                    type="number"
-                    step="0.0001"
-                    className="form-input"
-                    value={pprice}
-                    onChange={(e) => setPprice(Number(e.target.value))}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="batchdetail-origin" className="form-label">
-                    Origin
-                  </label>
-                  <input
-                    id="batchdetail-origin"
-                    className="form-input"
-                    value={porigin}
-                    onChange={(e) => setPorigin(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="batchdetail-destination" className="form-label">
-                    Destination
-                  </label>
-                  <input
-                    id="batchdetail-destination"
-                    className="form-input"
-                    value={pdest}
-                    onChange={(e) => setPdest(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="batchdetail-incoterm" className="form-label">
-                    Incoterm
-                  </label>
-                  <select
-                    id="batchdetail-incoterm"
-                    className="form-select"
-                    value={pincoterm}
-                    onChange={(e) => setPincoterm(e.target.value)}
-                  >
-                    {incoterms.map((term) => (
-                      <option key={term}>{term}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex items-center justify-between pt-2 border-t border-border text-sm">
-                  <span className="text-text-muted">Value</span>
-                  <span className="font-bold font-mono text-brand-400">
-                    {pcurrency} {(pqty * pprice).toLocaleString()}
-                  </span>
-                </div>
-                {pushErr && (
-                  <div className="bg-red-900/10 border border-red-500/30 rounded-sm px-3 py-2 text-xs text-red-400">
-                    {pushErr}
-                  </div>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    className="btn flex-1 justify-center"
-                    onClick={closePush}
-                    disabled={pushing}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    className="btn btn-primary flex-1 justify-center"
-                    onClick={handlePush}
-                    disabled={pushing || !pqty || !pprice || !porigin.trim() || !pdest.trim()}
-                  >
-                    {pushing ? 'Creating…' : 'Create Listing'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!canPush && !showPush && !pushDone && (
+            {!canPush && (
               <p className="text-xs text-text-muted text-center py-3">
                 {batch.current_holder_id === user?.organizationId
                   ? 'You hold this batch'
