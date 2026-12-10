@@ -12,19 +12,73 @@ import { holdings, listings } from '../api';
 import type { Holding } from '../domains/source/types';
 import { useToast } from '../components/shared/ToastProvider';
 
+const incotermHelp = {
+  EXW: [
+    'Buyer picks up',
+    'You set the goods out. The buyer loads them and takes the risk from pickup. If crossing a border, the buyer handles both export and import.',
+  ],
+  FCA: [
+    'Hand over to the buyer’s carrier',
+    'You hand the goods to the buyer’s carrier at the agreed spot. The buyer pays for the main trip and takes the risk from handover.',
+  ],
+  FAS: [
+    'Put the goods beside the ship',
+    'Boat only. You put the goods beside the ship at the departure port. The buyer pays for the trip and takes the risk from that point.',
+  ],
+  FOB: [
+    'Put the goods on the ship',
+    'Boat only. You put the goods on board at the departure port. The buyer pays for the trip and takes the risk once the goods are on board.',
+  ],
+  CFR: [
+    'Pay for the ship journey',
+    'Boat only. You pay to ship the goods to the agreed port. The buyer takes the risk as soon as the goods are on board at departure.',
+  ],
+  CIF: [
+    'Pay for the ship journey and insurance',
+    'Boat only. You pay for freight and cargo insurance. The buyer takes the risk as soon as the goods are on board at departure.',
+  ],
+  CPT: [
+    'Pay for the trip',
+    'You pay to move the goods to the agreed place. The buyer takes the risk as soon as you hand the goods to the first carrier.',
+  ],
+  CIP: [
+    'Pay for the trip and insurance',
+    'You pay for transport and cargo insurance. The buyer takes the risk as soon as you hand the goods to the first carrier.',
+  ],
+  DAP: [
+    'Deliver, ready for the buyer to unload',
+    'You pay for the trip and carry the risk to the agreed place. The buyer unloads and handles any import duties and clearance.',
+  ],
+  DPU: [
+    'Deliver and unload',
+    'You pay for the trip, unload the goods and carry the risk until they are unloaded. The buyer handles any import duties and clearance.',
+  ],
+  DDP: [
+    'Deliver and pay import duties',
+    'You pay for the trip, handle import clearance and pay any import duties. The buyer unloads. You carry the risk until the goods arrive ready to unload.',
+  ],
+} satisfies Record<(typeof incoterms)[number], [string, string]>;
+
 export default function PublishSupplyPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { toast } = useToast();
+  const batchId = params.get('batch');
   const [inventorySearch, setInventorySearch] = useState(params.get('holding') || '');
   const [appliedSearch, setAppliedSearch] = useState(params.get('holding') || '');
-  const page = useCatalogPage(holdings.page, { available: 'true', search: appliedSearch });
-  const inventory = page.items;
+  const page = useCatalogPage(holdings.page, {
+    available: 'true',
+    search: batchId || appliedSearch,
+  });
+  const inventory = useMemo(
+    () => (batchId ? page.items.filter((item) => item.batch_id === batchId) : page.items),
+    [batchId, page.items],
+  );
   const [selected, setSelected] = useState('');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState('EUR');
-  const [incoterm, setIncoterm] = useState('CIF');
+  const [incoterm, setIncoterm] = useState<(typeof incoterms)[number]>('CIF');
   const [additionalTerms, setAdditionalTerms] = useState<string[]>([]);
   const [edited, setEdited] = useState(false);
   const clearUnsaved = useUnsavedChanges(edited, 'Publish supply');
@@ -101,14 +155,16 @@ export default function PublishSupplyPage() {
       }
     >
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <input
-          aria-label="Search publishable inventory"
-          maxLength={80}
-          className="form-input flex-1"
-          value={inventorySearch}
-          onChange={(event) => setInventorySearch(event.target.value)}
-          placeholder="Search material, source, warehouse or holding ID"
-        />
+        {!batchId && (
+          <input
+            aria-label="Search publishable inventory"
+            maxLength={80}
+            className="form-input flex-1"
+            value={inventorySearch}
+            onChange={(event) => setInventorySearch(event.target.value)}
+            placeholder="Search material, source, warehouse or holding ID"
+          />
+        )}
         <button
           className="btn"
           disabled={busy}
@@ -120,7 +176,7 @@ export default function PublishSupplyPage() {
             })
           }
         >
-          Search inventory
+          {batchId ? 'Refresh batch inventory' : 'Search inventory'}
         </button>
         <PageNavigation
           page={{
@@ -142,7 +198,9 @@ export default function PublishSupplyPage() {
       {loading ? (
         <p role="status">Loading inventory…</p>
       ) : (page.error || error) && !inventory.length ? (
-        <p role="alert">Inventory could not be loaded. Retry Search inventory.</p>
+        <p role="alert">Inventory could not be loaded. Refresh inventory to try again.</p>
+      ) : !inventory.length && batchId ? (
+        <p>No inventory from this batch is available to publish.</p>
       ) : !inventory.length && (appliedSearch || page.pageNumber > 1) ? (
         <p>
           No publishable inventory matches this page. Change your search or return to the previous
@@ -263,10 +321,16 @@ export default function PublishSupplyPage() {
                   <select
                     className="form-select"
                     value={incoterm}
-                    onChange={(e) => setIncoterm(e.target.value)}
+                    aria-describedby="preferred-incoterm-help"
+                    onChange={(e) => {
+                      const term = incoterms.find((option) => option === e.target.value);
+                      if (term) setIncoterm(term);
+                    }}
                   >
                     {incoterms.map((term) => (
-                      <option key={term}>{term}</option>
+                      <option key={term} value={term}>
+                        {term} — {incotermHelp[term][0]}
+                      </option>
                     ))}
                   </select>
                 </Field>
@@ -292,6 +356,34 @@ export default function PublishSupplyPage() {
                       ))}
                   </div>
                 </fieldset>
+                <div className="space-y-3 rounded-xl border border-border p-3 text-sm sm:col-span-2">
+                  <p id="preferred-incoterm-help" aria-live="polite">
+                    <strong>
+                      {incoterm} · {incotermHelp[incoterm][0]}
+                    </strong>
+                    <span className="block text-text-muted">{incotermHelp[incoterm][1]}</span>
+                  </p>
+                  <details>
+                    <summary className="cursor-pointer font-medium">
+                      Compare all 11 Incoterms
+                    </summary>
+                    <p className="my-2 text-text-muted">
+                      These rules explain who moves the goods, who pays for the trip, and when the
+                      buyer takes the risk of loss or damage. “Boat only” means sea or inland
+                      waterway.
+                    </p>
+                    <dl className="space-y-3">
+                      {incoterms.map((term) => (
+                        <div key={term}>
+                          <dt className="font-medium">
+                            {term} · {incotermHelp[term][0]}
+                          </dt>
+                          <dd className="text-text-muted">{incotermHelp[term][1]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                </div>
                 <p className="text-sm text-text-muted sm:col-span-2">
                   This supply can receive local and overseas offers. Agree the delivery route for
                   each trade and record it in its shipment.
